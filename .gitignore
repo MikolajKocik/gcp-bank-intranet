@@ -1,0 +1,36 @@
+# Python / uv
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+
+# Environment & Secrets (NEVER commit!)
+.env
+.env.*
+!.env.example
+*credentials*.json
+*client_secret*.json
+*service-account*.json
+token.json
+secrets/
+
+# Local volumes / databases / Appsmith
+pgdata/
+appsmith-stacks/
+*.db
+*.sqlite3
+
+# OS / Editors
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+*.swo
+*.log

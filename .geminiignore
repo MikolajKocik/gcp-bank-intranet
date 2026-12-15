@@ -1,0 +1,33 @@
+# Środowiska i cache Pythona
+.venv/
+venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+
+# Sekrety i poświadczenia (NIGDY nie czytaj ani nie indeksuj)
+.env
+.env.*
+!.env.example
+*credentials*.json
+*client_secret*.json
+*service-account*.json
+token.json
+secrets/
+
+# Wolumeny lokalne i duże dane
+pgdata/
+appsmith-stacks/
+sample_data/*.pdf
+sample_data/*.xlsx
+sample_data/*.csv
+*.db
+*.sqlite3
+
+# Artefakty budowania i logi
+dist/
+build/
+*.log
+
