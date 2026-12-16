@@ -20,11 +20,14 @@ htmlcov/
 token.json
 secrets/
 
-# Local volumes / databases / Appsmith
+# Local volumes / databases
 pgdata/
-appsmith-stacks/
 *.db
 *.sqlite3
+
+# Frontend (Node / Vite)
+frontend/node_modules/
+frontend/dist/
 
 # OS / Editors
 .DS_Store
