@@ -15,7 +15,7 @@ description: Architecture standards, coding conventions, and GCP security guidel
 - **Database**: PostgreSQL 16 + `pgvector` (run via `docker-compose.yml` for local development).
 - **Storage & Messaging**: Google Cloud Storage (GCS) for documents and reports; Google Cloud Pub/Sub for event-driven Gmail/Drive ingestion.
 - **Google APIs**: Gmail API, Google Drive API, Google Calendar API, Google OAuth 2.0 / OIDC.
-- **Frontend**: Appsmith Community Edition connecting to FastAPI REST endpoints.
+- **Frontend**: React + TypeScript + Tailwind CSS (Vite), served via Apache HTTP Server (`httpd`) in Docker, connecting to FastAPI REST endpoints.
 - **Deployment**: Docker, Docker Compose, GitHub Actions, Artifact Registry, Google Cloud Run (revisions + Canary traffic splitting), Google Cloud Secret Manager.
 
 ## 3. Code Organization & Standards
@@ -41,3 +41,4 @@ description: Architecture standards, coding conventions, and GCP security guidel
 
 - `.agents/skills/fastapi-code-review/SKILL.md` — engineering review checklist for FastAPI endpoints, Pydantic models, RAG/pgvector queries, and GCP security.
 - `.agents/skills/gcp-deploy-checklist/SKILL.md` — pre-deployment and Canary rollout checklist for Cloud Run, Artifact Registry, Secret Manager, and Pub/Sub.
+- `.agents/skills/meridian-ui-design/SKILL.md` — UI/UX design system for the Meridian Bank Intranet frontend (sharp tiles, Google light palette, office-focused copy, and module layout patterns).
