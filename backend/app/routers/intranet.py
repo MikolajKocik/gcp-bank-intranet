@@ -1,5 +1,4 @@
-import csv
-import io
+from typing import Annotated
 
 from fastapi import APIRouter, File, HTTPException, UploadFile, status
 
@@ -8,11 +7,11 @@ from app.models.schemas import (
     DashboardSummary,
     DriveDocument,
     EmailItem,
-    KeyMetric,
     ProcessedDocumentResult,
     RagMessage,
     RagQueryRequest,
 )
+from app.services.doc_processor import DocumentService
 
 router = APIRouter(prefix="/api/v1", tags=["intranet"])
 
@@ -50,7 +49,7 @@ def list_calendar_events() -> list[CalendarMeeting]:
 
 
 @router.post("/documents/process", response_model=ProcessedDocumentResult)
-async def process_document(file: UploadFile = File(...)) -> ProcessedDocumentResult:
+async def process_document(file: Annotated[UploadFile, File(...)]) -> ProcessedDocumentResult:
     filename = file.filename or ""
     ext = filename.rsplit(".", 1)[-1].upper() if "." in filename else ""
     raw = await file.read()
@@ -68,41 +67,9 @@ async def process_document(file: UploadFile = File(...)) -> ProcessedDocumentRes
         )
 
     try:
-        text = raw.decode("utf-8-sig", errors="replace")
-        rows = list(csv.DictReader(io.StringIO(text)))
-    except csv.Error as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid CSV file: {exc}",
-        ) from exc
-
-    if not rows:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail="CSV file contains no data rows.",
-        )
-
-    columns = [col for col in rows[0].keys() if col is not None]
-    cleaned = [row for row in rows if any(str(v or "").strip() for v in row.values())]
-    preview = [{col: str(row.get(col) or "") for col in columns} for row in cleaned[:50]]
-
-    return ProcessedDocumentResult(
-        filename=filename,
-        file_type="CSV",
-        rows_total=len(rows),
-        rows_cleaned=len(cleaned),
-        anomalies_found=0,
-        gemini_summary="",
-        key_metrics=[
-            KeyMetric(label="Wiersze ogółem", value=str(len(rows))),
-            KeyMetric(label="Po czyszczeniu", value=str(len(cleaned))),
-            KeyMetric(label="Kolumny", value=str(len(columns))),
-            KeyMetric(label="Format", value="CSV"),
-        ],
-        anomalies=[],
-        columns=columns,
-        preview_rows=preview,
-    )
+        return DocumentService.process_document(filename, raw)
+    except ValueError as exc:
+        raise HTTPException(400, detail=str(exc)) from exc
 
 
 @router.post("/knowledge/query", response_model=RagMessage)
