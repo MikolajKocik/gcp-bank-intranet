@@ -1,0 +1,9 @@
+name: ignore-policy
+description: Fails when .trivyignore or .gitleaksignore entries lack justification or valid expiry
+
+runs:
+  using: composite
+  steps:
+    - name: Check .trivyignore and .gitleaksignore at today's date (UTC)
+      shell: bash
+      run: python3 "$GITHUB_ACTION_PATH/ignore_policy.py" --date "$(date -u +%F)" .trivyignore .gitleaksignore

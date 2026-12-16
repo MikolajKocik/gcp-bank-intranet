@@ -1,0 +1,4 @@
+title = "Bank Employee Intranet - gitleaks defaults"
+
+[extend]
+useDefault = true

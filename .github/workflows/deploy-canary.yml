@@ -1,0 +1,119 @@
+name: Deploy — Cloud Run Canary & Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      service:
+        description: Target Cloud Run service
+        required: true
+        type: choice
+        options:
+          - bank-intranet-backend
+          - bank-intranet-frontend
+      action:
+        description: Canary rollout step
+        required: true
+        type: choice
+        options:
+          - deploy-canary-10
+          - shift-50
+          - promote-100
+          - rollback
+      image_tag:
+        description: Image tag (commit SHA) to deploy for deploy-canary-10
+        required: false
+        default: ''
+
+permissions:
+  contents: read
+  id-token: write
+
+env:
+  GCP_REGION: europe-central2
+  ARTIFACT_REGISTRY_REPO: bank-intranet
+
+jobs:
+  canary-rollout:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Authenticate to Google Cloud (Workload Identity Federation)
+        uses: google-github-actions/auth@v2
+        with:
+          workload_identity_provider: ${{ secrets.GCP_WIF_PROVIDER }}
+          service_account: ${{ secrets.GCP_DEPLOY_SA }}
+
+      - name: Set up Cloud SDK
+        uses: google-github-actions/setup-gcloud@v2
+
+      - name: Deploy new canary revision (0% -> smoke test -> 10% traffic)
+        if: inputs.action == 'deploy-canary-10'
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          SERVICE: ${{ inputs.service }}
+          TAG: ${{ inputs.image_tag || github.sha }}
+        run: |
+          IMAGE="${GCP_REGION}-docker.pkg.dev/${PROJECT_ID}/${ARTIFACT_REGISTRY_REPO}/${SERVICE}:${TAG}"
+
+          gcloud run deploy "$SERVICE" \
+            --project="$PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --image="$IMAGE" \
+            --no-traffic \
+            --tag=canary \
+            --quiet
+
+          CANARY_URL="$(gcloud run services describe "$SERVICE" \
+            --project="$PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --format='value(status.traffic[?tag==`canary`].url)' \
+            --quiet)"
+          echo "Canary URL: $CANARY_URL"
+
+          if [ "$SERVICE" = "bank-intranet-backend" ]; then
+            curl -fsS "${CANARY_URL}/health"
+          else
+            curl -fsS "${CANARY_URL}/" > /dev/null
+          fi
+
+          gcloud run services update-traffic "$SERVICE" \
+            --project="$PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --to-tags=canary=10 \
+            --quiet
+
+      - name: Shift 50% traffic to canary
+        if: inputs.action == 'shift-50'
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          SERVICE: ${{ inputs.service }}
+        run: |
+          gcloud run services update-traffic "$SERVICE" \
+            --project="$PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --to-tags=canary=50 \
+            --quiet
+
+      - name: Promote canary to 100% traffic
+        if: inputs.action == 'promote-100'
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          SERVICE: ${{ inputs.service }}
+        run: |
+          gcloud run services update-traffic "$SERVICE" \
+            --project="$PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --to-tags=canary=100 \
+            --quiet
+
+      - name: Rollback canary traffic to 0% (restore previous stable revision)
+        if: inputs.action == 'rollback'
+        env:
+          PROJECT_ID: ${{ secrets.GCP_PROJECT_ID }}
+          SERVICE: ${{ inputs.service }}
+        run: |
+          gcloud run services update-traffic "$SERVICE" \
+            --project="$PROJECT_ID" \
+            --region="$GCP_REGION" \
+            --to-tags=canary=0 \
+            --quiet

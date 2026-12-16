@@ -1,0 +1,1 @@
+# Intentionally empty Trivy configuration so repo-root trivy.yaml cannot weaken the CI gate.

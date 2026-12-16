@@ -1,0 +1,79 @@
+name: capture
+description: Bundle scanner SARIF reports as artifact sarif and upload to GitHub Code Scanning
+
+runs:
+  using: composite
+  steps:
+    - name: Download sarif-deps, sarif-secrets, sarif-code into sarif/
+      uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c # v8.0.1
+      with:
+        pattern: sarif-*
+        path: sarif
+        merge-multiple: true
+
+    - name: List SARIF files and sha256
+      id: list
+      if: always()
+      shell: bash
+      run: |
+        found=""
+        for tool in trivy grype osv-scanner gitleaks semgrep; do
+          file="sarif/$tool.sarif"
+          if [ -s "$file" ]; then
+            echo "$(sha256sum "$file" | cut -d ' ' -f 1)  $file"
+            found="$found $tool"
+          else
+            echo "::warning title=$tool.sarif missing::$file was not produced"
+          fi
+        done
+        {
+          for tool in $found; do echo "$tool=true"; done
+        } >> "$GITHUB_OUTPUT"
+
+    - name: Upload combined SARIF bundle
+      if: always()
+      uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a # v7.0.1
+      with:
+        name: sarif
+        path: sarif/*.sarif
+        if-no-files-found: warn
+
+    - name: Code scanning - trivy
+      if: always() && steps.list.outputs.trivy == 'true'
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+      with:
+        sarif_file: sarif/trivy.sarif
+        category: trivy
+
+    - name: Code scanning - grype
+      if: always() && steps.list.outputs.grype == 'true'
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+      with:
+        sarif_file: sarif/grype.sarif
+        category: grype
+
+    - name: Code scanning - osv-scanner
+      if: always() && steps.list.outputs.osv-scanner == 'true'
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+      with:
+        sarif_file: sarif/osv-scanner.sarif
+        category: osv-scanner
+
+    - name: Code scanning - gitleaks
+      if: always() && steps.list.outputs.gitleaks == 'true'
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+      with:
+        sarif_file: sarif/gitleaks.sarif
+        category: gitleaks
+
+    - name: Code scanning - semgrep
+      if: always() && steps.list.outputs.semgrep == 'true'
+      continue-on-error: true
+      uses: github/codeql-action/upload-sarif@2892aa5e19bbd11bc0cff5427e3b750a04d9e3c2 # v4.38.2
+      with:
+        sarif_file: sarif/semgrep.sarif
+        category: semgrep

@@ -1,0 +1,158 @@
+name: CI/CD — Build, Test & Security
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python 3.13 & uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          python-version: '3.13'
+
+      - name: Lint & test backend (FastAPI)
+        working-directory: backend
+        run: |
+          uv sync --dev
+          uv run ruff check .
+          uv run python -m py_compile main.py app/main.py app/models/schemas.py app/routers/intranet.py
+          if [ -d tests ]; then
+            uv run pytest
+          fi
+
+      - name: Set up Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Type-check & build frontend (React + Vite)
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+  deps:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan dependencies (Trivy fs, Grype, OSV-Scanner)
+        uses: ./.github/actions/scan-deps
+
+  secrets:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan for secrets (gitleaks)
+        uses: ./.github/actions/scan-secrets
+
+  code:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Scan code (Semgrep; report only)
+        uses: ./.github/actions/scan-code
+
+  ignore-policy:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Validate .trivyignore and .gitleaksignore policy
+        uses: ./.github/actions/ignore-policy
+
+  image-backend:
+    needs: [build-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build, scan, SBOM, push & attest backend image
+        uses: ./.github/actions/image
+        with:
+          context: backend
+          dockerfile: backend/Dockerfile
+          image-suffix: -backend
+
+  image-frontend:
+    needs: [build-test]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Build, scan, SBOM, push & attest frontend image
+        uses: ./.github/actions/image
+        with:
+          context: frontend
+          dockerfile: frontend/Dockerfile
+          image-suffix: -frontend
+
+  capture:
+    needs: [deps, secrets, code]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      security-events: write
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Bundle SARIF reports and upload to Code Scanning
+        uses: ./.github/actions/capture
