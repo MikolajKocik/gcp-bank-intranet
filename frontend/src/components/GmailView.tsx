@@ -1,4 +1,4 @@
-import { CheckSquare, RefreshCw, Square } from 'lucide-react'
+import { CheckSquare, ExternalLink, RefreshCw, Square } from 'lucide-react'
 import { useState } from 'react'
 import type { EmailItem, PriorityLevel } from '../types'
 
@@ -64,13 +64,24 @@ export function GmailView({ emails, searchQuery, onToggleTask }: GmailViewProps)
           ))}
         </div>
 
-        <button
-          onClick={handleRefresh}
-          className="inline-flex items-center gap-1.5 rounded-none px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
-          Odśwież
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            onClick={handleRefresh}
+            className="inline-flex items-center gap-1.5 rounded-none px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
+            Odśwież
+          </button>
+          <a
+            href="https://mail.google.com"
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-1.5 rounded-none border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-[#4285F4] hover:text-[#1A73E8] transition-colors"
+          >
+            Otwórz w Gmail
+            <ExternalLink className="h-3.5 w-3.5" />
+          </a>
+        </div>
       </div>
 
       {/* Unified Split Workspace */}

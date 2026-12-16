@@ -1,4 +1,4 @@
-import { CheckSquare, ChevronLeft, ChevronRight, Clock, MapPin, Square, Users } from 'lucide-react'
+import { CheckSquare, ChevronLeft, ChevronRight, Clock, ExternalLink, MapPin, Square, Users } from 'lucide-react'
 import { useState } from 'react'
 import type { CalendarMeeting } from '../types'
 
@@ -76,23 +76,34 @@ export function CalendarView({ meetings, onToggleSuggestedTask }: CalendarViewPr
             </button>
           </div>
 
-          <div className="flex items-center gap-1">
-            <button
-              onClick={() => setMonthIdx((m) => Math.max(0, m - 1))}
-              disabled={monthIdx === 0}
-              className="flex h-8 w-8 items-center justify-center rounded-none border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-              title="Poprzedni miesiąc"
+          <div className="flex items-center gap-2">
+            <a
+              href="https://calendar.google.com"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-none border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-[#4285F4] hover:text-[#1A73E8] transition-colors"
             >
-              <ChevronLeft className="h-4 w-4" />
-            </button>
-            <button
-              onClick={() => setMonthIdx((m) => Math.min(MONTHS.length - 1, m + 1))}
-              disabled={monthIdx === MONTHS.length - 1}
-              className="flex h-8 w-8 items-center justify-center rounded-none border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
-              title="Następny miesiąc"
-            >
-              <ChevronRight className="h-4 w-4" />
-            </button>
+              Otwórz w Kalendarzu Google
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+            <div className="flex items-center gap-1">
+              <button
+                onClick={() => setMonthIdx((m) => Math.max(0, m - 1))}
+                disabled={monthIdx === 0}
+                className="flex h-8 w-8 items-center justify-center rounded-none border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                title="Poprzedni miesiąc"
+              >
+                <ChevronLeft className="h-4 w-4" />
+              </button>
+              <button
+                onClick={() => setMonthIdx((m) => Math.min(MONTHS.length - 1, m + 1))}
+                disabled={monthIdx === MONTHS.length - 1}
+                className="flex h-8 w-8 items-center justify-center rounded-none border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                title="Następny miesiąc"
+              >
+                <ChevronRight className="h-4 w-4" />
+              </button>
+            </div>
           </div>
         </div>
 

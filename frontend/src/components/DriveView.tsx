@@ -1,4 +1,4 @@
-import { FileSpreadsheet, FileText } from 'lucide-react'
+import { ExternalLink, FileSpreadsheet, FileText } from 'lucide-react'
 import { useState } from 'react'
 import type { DriveDocument } from '../types'
 import { DocsIcon, SheetsIcon } from './GoogleIcons'
@@ -75,7 +75,18 @@ export function DriveView({ documents, searchQuery }: DriveViewProps) {
               </button>
             ))}
           </div>
-          <span className="text-xs text-slate-400">Pliki: {filtered.length}</span>
+          <div className="flex items-center gap-3">
+            <span className="text-xs text-slate-400">Pliki: {filtered.length}</span>
+            <a
+              href="https://drive.google.com"
+              target="_blank"
+              rel="noreferrer"
+              className="inline-flex items-center gap-1.5 rounded-none border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-700 hover:border-[#4285F4] hover:text-[#1A73E8] transition-colors"
+            >
+              Otwórz w Google Drive
+              <ExternalLink className="h-3.5 w-3.5" />
+            </a>
+          </div>
         </div>
 
         <div className="grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-slate-200/80">
