@@ -101,6 +101,7 @@ class ProcessedDocumentResult(BaseModel):
     anomalies: list[str]
     columns: list[str]
     preview_rows: list[dict[str, str | int | float]]
+    hash: str
 
 
 class RagQueryRequest(BaseModel):

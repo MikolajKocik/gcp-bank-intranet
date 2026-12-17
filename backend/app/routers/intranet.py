@@ -15,6 +15,25 @@ from app.services.doc_processor import DocumentService
 
 router = APIRouter(prefix="/api/v1", tags=["intranet"])
 
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1 MB
+
+
+async def _read_upload_limited(file: UploadFile, max_bytes: int = MAX_UPLOAD_BYTES) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+
+    while chunk := await file.read(UPLOAD_CHUNK_SIZE):
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"Uploaded file exceeds maximum allowed size of {max_bytes // (1024 * 1024)} MB.",
+            )
+        chunks.append(chunk)
+
+    return b"".join(chunks)
+
 
 @router.get("/dashboard", response_model=DashboardSummary)
 def get_dashboard() -> DashboardSummary:
@@ -51,8 +70,7 @@ def list_calendar_events() -> list[CalendarMeeting]:
 @router.post("/documents/process", response_model=ProcessedDocumentResult)
 async def process_document(file: Annotated[UploadFile, File(...)]) -> ProcessedDocumentResult:
     filename = file.filename or ""
-    ext = filename.rsplit(".", 1)[-1].upper() if "." in filename else ""
-    raw = await file.read()
+    raw = await _read_upload_limited(file)
 
     if not raw:
         raise HTTPException(
@@ -60,16 +78,18 @@ async def process_document(file: Annotated[UploadFile, File(...)]) -> ProcessedD
             detail="Uploaded file is empty.",
         )
 
-    if ext != "CSV":
-        raise HTTPException(
-            status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail=f"Processing for .{ext.lower() or 'unknown'} files is not implemented yet.",
-        )
-
     try:
         return DocumentService.process_document(filename, raw)
+    except NotImplementedError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_501_NOT_IMPLEMENTED,
+            detail=str(exc),
+        ) from exc
     except ValueError as exc:
-        raise HTTPException(400, detail=str(exc)) from exc
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=str(exc),
+        ) from exc
 
 
 @router.post("/knowledge/query", response_model=RagMessage)

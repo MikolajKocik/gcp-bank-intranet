@@ -2,9 +2,13 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterator
+from hashlib import sha256
 import io
 
 import pandas as pd
+from pypdf import PdfReader
+from pypdf.errors import PdfReadError
 
 from app.models.schemas import KeyMetric, ProcessedDocumentResult
 
@@ -13,7 +17,32 @@ class DocumentService:
 
     @staticmethod
     def process_document(filename: str, raw: bytes) -> ProcessedDocumentResult:
+        ext = filename.rsplit(".", 1)[-1].upper() if "." in filename else ""
         
+        if ext not in {"CSV", "PDF"}:
+            raise NotImplementedError(
+                f"Processing for .{ext.lower() or 'unknown'} files is not implemented yet."
+            )
+
+        file_hash = sha256(raw).hexdigest()
+
+        if ext == "CSV":
+            return DocumentService._process_csv(filename, raw, file_hash)
+        return DocumentService._process_pdf(filename, raw, file_hash)
+
+    @staticmethod
+    def _iter_pdf_pages(raw: bytes) -> Iterator[tuple[int, str]]:
+        try:
+            reader = PdfReader(io.BytesIO(raw))
+        except PdfReadError as exc:
+            raise ValueError(f"Pdf cannot be processed due to '{exc}'") from exc
+
+        for page_num, page in enumerate(reader.pages, start=1):
+            text = (page.extract_text() or "").strip()
+            yield page_num, text
+
+    @staticmethod
+    def _process_csv(filename: str, raw: bytes, file_hash: str) -> ProcessedDocumentResult:
         try:
             df = pd.read_csv(io.BytesIO(raw))
         except (pd.errors.EmptyDataError, 
@@ -25,7 +54,7 @@ class DocumentService:
 
         if df_clean.empty:
             raise ValueError("CSV file contains no data rows.")
-        
+            
         rows = len(df)
         columns = [str(col).strip() for col in df_clean.columns]
 
@@ -48,5 +77,47 @@ class DocumentService:
             anomalies=[],
             columns=columns,
             preview_rows=preview,
+            hash=file_hash,
         )
+
+    @staticmethod
+    def _process_pdf(filename: str, raw: bytes, file_hash: str) -> ProcessedDocumentResult:
+        if not raw:
+            raise ValueError("Provided content has no data to process.")
+
+        pages_total = 0
+        pages_with_text = 0
+        anomalies: list[str] = []
+        preview: list[dict[str, str | int | float]] = []
+
+        for page_num, text in DocumentService._iter_pdf_pages(raw):
+            pages_total += 1
+            if not text:
+                anomalies.append(f"Page {page_num}: no content.")
+            else:
+                pages_with_text += 1
             
+            if len(preview) < 50:
+                preview.append({"Page": page_num, "Chars": len(text), "Piece": text[:300]})
+        
+        if pages_total == 0:
+            raise ValueError("PDF file contains no pages.")
+
+        return ProcessedDocumentResult(
+            filename=filename,
+            file_type="PDF",
+            rows_total=pages_total,
+            rows_cleaned=pages_with_text,
+            anomalies_found=len(anomalies),
+            gemini_summary="",
+            key_metrics=[
+                KeyMetric(label="Strony ogółem", value=str(pages_total)),
+                KeyMetric(label="Strony z tekstem", value=str(pages_with_text)),
+                KeyMetric(label="Anomalie", value=str(len(anomalies))),
+                KeyMetric(label="Format", value="PDF"),
+            ],
+            anomalies=anomalies,
+            columns=["Page", "Chars", "Piece"],
+            preview_rows=preview,
+            hash=file_hash,
+         )
