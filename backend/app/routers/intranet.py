@@ -2,7 +2,7 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
-from app.core.dependencies import get_document_service
+from app.core.dependencies import get_calendar_service, get_document_service
 from app.models.schemas import (
     CalendarMeeting,
     DashboardSummary,
@@ -12,6 +12,7 @@ from app.models.schemas import (
     RagMessage,
     RagQueryRequest,
 )
+from app.services.calendar_service import CalendarService
 from app.services.doc_processor import DocumentService
 
 router = APIRouter(prefix="/api/v1", tags=["intranet"])
@@ -61,11 +62,16 @@ def list_drive_documents() -> list[DriveDocument]:
 
 
 @router.get("/calendar/events", response_model=list[CalendarMeeting])
-def list_calendar_events() -> list[CalendarMeeting]:
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Google Calendar API integration is not implemented yet.",
-    )
+def list_calendar_events(
+    calendar_service: Annotated[CalendarService, Depends(get_calendar_service)],
+) -> list[CalendarMeeting]:
+    try:
+        return calendar_service.list_upcoming_events()
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+        ) from exc
 
 
 @router.post("/documents/process", response_model=ProcessedDocumentResult)

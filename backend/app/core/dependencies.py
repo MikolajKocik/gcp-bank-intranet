@@ -9,6 +9,7 @@ from fastapi import Depends
 from google import genai
 
 from app.core.config import get_settings
+from app.services.calendar_service import CalendarService
 from app.services.doc_processor import DocumentService
 from app.services.gemini_service import GeminiService
 
@@ -39,4 +40,8 @@ def get_document_service(
     gemini_service: Annotated[GeminiService, Depends(get_gemini_service)],
 ) -> DocumentService:
     return DocumentService(gemini_service=gemini_service)
+
+
+def get_calendar_service() -> CalendarService:
+    return CalendarService(settings=get_settings())
 
