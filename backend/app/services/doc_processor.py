@@ -11,14 +11,16 @@ from pypdf import PdfReader
 from pypdf.errors import PdfReadError
 
 from app.models.schemas import KeyMetric, ProcessedDocumentResult
+from app.services.gemini_service import GeminiService
 
 
 class DocumentService:
+    def __init__(self, gemini_service: GeminiService) -> None:
+        self._gemini = gemini_service
 
-    @staticmethod
-    def process_document(filename: str, raw: bytes) -> ProcessedDocumentResult:
+    def process_document(self, filename: str, raw: bytes) -> ProcessedDocumentResult:
         ext = filename.rsplit(".", 1)[-1].upper() if "." in filename else ""
-        
+
         if ext not in {"CSV", "PDF"}:
             raise NotImplementedError(
                 f"Processing for .{ext.lower() or 'unknown'} files is not implemented yet."
@@ -27,8 +29,8 @@ class DocumentService:
         file_hash = sha256(raw).hexdigest()
 
         if ext == "CSV":
-            return DocumentService._process_csv(filename, raw, file_hash)
-        return DocumentService._process_pdf(filename, raw, file_hash)
+            return self._process_csv(filename, raw, file_hash)
+        return self._process_pdf(filename, raw, file_hash)
 
     @staticmethod
     def _iter_pdf_pages(raw: bytes) -> Iterator[tuple[int, str]]:
@@ -41,8 +43,7 @@ class DocumentService:
             text = (page.extract_text() or "").strip()
             yield page_num, text
 
-    @staticmethod
-    def _process_csv(filename: str, raw: bytes, file_hash: str) -> ProcessedDocumentResult:
+    def _process_csv(self, filename: str, raw: bytes, file_hash: str) -> ProcessedDocumentResult:
         try:
             df = pd.read_csv(io.BytesIO(raw))
         except (pd.errors.EmptyDataError, 
@@ -61,13 +62,21 @@ class DocumentService:
         df_clean.columns = columns
         preview = df_clean.head(50).fillna("").to_dict(orient="records")
 
+        summary = self._gemini.summarize_document(
+            filename=filename,
+            file_type="CSV",
+            columns=columns,
+            preview_rows=preview,
+            anomalies=[],
+        )
+
         return ProcessedDocumentResult(
             filename=filename,
             file_type="CSV",
             rows_total=rows,
             rows_cleaned=len(df_clean),
             anomalies_found=0,
-            gemini_summary="",
+            gemini_summary=summary,
             key_metrics=[
                 KeyMetric(label="Wiersze ogółem", value=str(rows)),
                 KeyMetric(label="Po czyszczeniu", value=str(len(df_clean))),
@@ -80,8 +89,7 @@ class DocumentService:
             hash=file_hash,
         )
 
-    @staticmethod
-    def _process_pdf(filename: str, raw: bytes, file_hash: str) -> ProcessedDocumentResult:
+    def _process_pdf(self, filename: str, raw: bytes, file_hash: str) -> ProcessedDocumentResult:
         if not raw:
             raise ValueError("Provided content has no data to process.")
 
@@ -103,13 +111,22 @@ class DocumentService:
         if pages_total == 0:
             raise ValueError("PDF file contains no pages.")
 
+        columns = ["Page", "Chars", "Piece"]
+        summary = self._gemini.summarize_document(
+            filename=filename,
+            file_type="PDF",
+            columns=columns,
+            preview_rows=preview,
+            anomalies=anomalies,
+        )
+
         return ProcessedDocumentResult(
             filename=filename,
             file_type="PDF",
             rows_total=pages_total,
             rows_cleaned=pages_with_text,
             anomalies_found=len(anomalies),
-            gemini_summary="",
+            gemini_summary=summary,
             key_metrics=[
                 KeyMetric(label="Strony ogółem", value=str(pages_total)),
                 KeyMetric(label="Strony z tekstem", value=str(pages_with_text)),
@@ -117,7 +134,7 @@ class DocumentService:
                 KeyMetric(label="Format", value="PDF"),
             ],
             anomalies=anomalies,
-            columns=["Page", "Chars", "Piece"],
+            columns=columns,
             preview_rows=preview,
             hash=file_hash,
          )

@@ -1,7 +1,8 @@
 from typing import Annotated
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
+from app.core.dependencies import get_document_service
 from app.models.schemas import (
     CalendarMeeting,
     DashboardSummary,
@@ -68,7 +69,10 @@ def list_calendar_events() -> list[CalendarMeeting]:
 
 
 @router.post("/documents/process", response_model=ProcessedDocumentResult)
-async def process_document(file: Annotated[UploadFile, File(...)]) -> ProcessedDocumentResult:
+async def process_document(
+    file: Annotated[UploadFile, File(...)],
+    doc_service: Annotated[DocumentService, Depends(get_document_service)],
+) -> ProcessedDocumentResult:
     filename = file.filename or ""
     raw = await _read_upload_limited(file)
 
@@ -79,7 +83,7 @@ async def process_document(file: Annotated[UploadFile, File(...)]) -> ProcessedD
         )
 
     try:
-        return DocumentService.process_document(filename, raw)
+        return doc_service.process_document(filename, raw)
     except NotImplementedError as exc:
         raise HTTPException(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
