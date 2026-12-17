@@ -16,6 +16,10 @@ class Settings(BaseSettings):
     gcp_project_id: str = ""
     gcp_location: str = "europe-central2"
     gemini_model: str = "gemini-3.5-flash-lite"
+    google_oauth_client_id: str = ""
+    google_oauth_client_secret: str = ""
+    google_oauth_redirect_uri: str = "http://localhost:8000/auth/callback"
+    google_token_path: str = "token.json"
 
     model_config = SettingsConfigDict(env_file=_ROOT_ENV, extra="ignore")
 
