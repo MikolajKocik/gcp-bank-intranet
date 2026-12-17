@@ -2,9 +2,9 @@
 
 from __future__ import annotations
 
+import io
 from collections.abc import Iterator
 from hashlib import sha256
-import io
 
 import pandas as pd
 from pypdf import PdfReader

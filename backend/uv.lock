@@ -51,6 +51,7 @@ dependencies = [
     { name = "pandas" },
     { name = "pydantic" },
     { name = "pypdf" },
+    { name = "pytest" },
     { name = "python-multipart" },
     { name = "uvicorn", extra = ["standard"] },
 ]
@@ -69,6 +70,7 @@ requires-dist = [
     { name = "pandas", specifier = ">=3.1.2" },
     { name = "pydantic", specifier = ">=2.10.0" },
     { name = "pypdf", specifier = ">=7.4.0" },
+    { name = "pytest", specifier = ">=9.2.0" },
     { name = "python-multipart", specifier = ">=0.0.20" },
     { name = "uvicorn", extras = ["standard"], specifier = ">=0.34.0" },
 ]
