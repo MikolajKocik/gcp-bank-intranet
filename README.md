@@ -2,8 +2,6 @@
 
 Internal employee portal combining Google Workspace APIs (Gmail, Drive, Calendar) with Vertex AI / Gemini, automated document processing, and RAG over internal banking procedures.
 
-> **Note on the frontend:** Everything under `frontend/` is 100% AI-generated. The primary engineering focus of this repository is the backend, Google Cloud / Workspace integrations, PromptOps, containerization, and CI/CD security pipeline.
-
 ## Status
 
 Work in progress. Core backend endpoints, authentication, document processing, and CI/CD pipelines are implemented; remaining Workspace and RAG endpoints currently return `501 Not Implemented`.
@@ -17,9 +15,9 @@ Work in progress. Core backend endpoints, authentication, document processing, a
 | PromptOps | Implemented | Versioned YAML prompt templates under `backend/prompts/`, validated in CI |
 | Dashboard aggregation | Planned | `GET /api/v1/dashboard` returns `501` |
 | Gmail AI assistant | Planned | `GET /api/v1/gmail/messages` returns `501` |
-| Google Drive integration | Planned | `GET /api/v1/drive/documents` returns `501` |
+| Google Drive integration | Implemented | `GET /api/v1/drive/documents` via `DriveService` (Google Drive API v3) |
 | Knowledge base (RAG) | Planned | `POST /api/v1/knowledge/query` (Vertex AI + `pgvector`) returns `501` |
-| Frontend UI | Implemented | 100% AI-generated React + Tailwind SPA with views and mock data |
+| Frontend UI | Implemented | React + Tailwind SPA with Workspace views and document analytics |
 
 ## Tech Stack
 
@@ -27,7 +25,7 @@ Work in progress. Core backend endpoints, authentication, document processing, a
 - **AI / ML:** Gemini / Vertex AI via the official `google-genai` SDK
 - **Google APIs:** `google-api-python-client`, `google-auth-oauthlib` (OAuth 2.0 with PKCE)
 - **Database:** PostgreSQL 16 with `pgvector` (via Docker Compose for local development)
-- **Frontend (100% AI-generated, not the goal of this repository):** React 19, TypeScript, Tailwind CSS 4, Vite 8, `lucide-react`, served in Docker via Apache HTTP Server (`httpd:2.4-alpine`)
+- **Frontend:** React 19, TypeScript, Tailwind CSS 4, Vite 8, `lucide-react`, served in Docker via Apache HTTP Server (`httpd:2.4-alpine`)
 - **Cloud & Deployment:** Docker, Docker Compose, GitHub Actions, GHCR, Google Cloud Run (canary revisions and rollback in `europe-central2`), Workload Identity Federation (WIF)
 
 ## Repository Structure
@@ -47,7 +45,7 @@ Work in progress. Core backend endpoints, authentication, document processing, a
 |   |   |-- core/         # Settings, FastAPI dependency providers, Google OAuth 2.0 helpers
 |   |   |-- models/       # Pydantic v2 request/response schemas
 |   |   |-- routers/      # HTTP endpoints (auth, intranet)
-|   |   |-- services/     # Business logic (CalendarService, DocumentService, GeminiService)
+|   |   |-- services/     # Business logic (CalendarService, DocumentService, DriveService, GeminiService)
 |   |   |-- utils/        # Versioned YAML prompt loader
 |   |   `-- main.py       # FastAPI application entrypoint
 |   |-- prompts/          # Versioned YAML prompts (e.g., summarize_prompt.yml)
@@ -55,7 +53,7 @@ Work in progress. Core backend endpoints, authentication, document processing, a
 |   |-- Dockerfile        # Multi-stage build, non-root user, OS patching, PORT support
 |   |-- pyproject.toml
 |   `-- uv.lock
-|-- frontend/             # 100% AI-generated React + TypeScript + Tailwind SPA
+|-- frontend/             # React + TypeScript + Tailwind SPA
 |   |-- src/
 |   |-- apache.conf       # Reverse proxy (/api, /health -> backend:8000) and SPA fallback
 |   |-- Dockerfile        # Multi-stage build (Vite -> httpd:2.4-alpine with apk upgrade)
@@ -133,7 +131,7 @@ The Vite dev server runs at `http://localhost:5173` and proxies `/api` and `/hea
 | `POST` | `/api/v1/documents/process` | Uploads and processes a CSV or PDF document (max 10 MB) |
 | `GET` | `/api/v1/dashboard` | Dashboard summary (placeholder, `501`) |
 | `GET` | `/api/v1/gmail/messages` | Gmail messages list (placeholder, `501`) |
-| `GET` | `/api/v1/drive/documents` | Google Drive documents list (placeholder, `501`) |
+| `GET` | `/api/v1/drive/documents` | Lists Google Drive documents (PDF, XLSX, DOCX, CSV) |
 | `POST` | `/api/v1/knowledge/query` | RAG knowledge base query (placeholder, `501`) |
 
 ## Testing and Linting
