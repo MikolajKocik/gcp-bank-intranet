@@ -9,40 +9,92 @@ interface CalendarViewProps {
 
 const DAY_NAMES = ['Pon', 'Wt', 'Śr', 'Czw', 'Pt', 'Sob', 'Nd']
 
-const MONTHS = [
-  { name: 'Listopad 2026', startOffset: 6, days: 30, today: -1 },
-  { name: 'Grudzień 2026', startOffset: 1, days: 31, today: 16 },
-  { name: 'Styczeń 2027', startOffset: 4, days: 31, today: -1 },
+const MONTH_NAMES = [
+  'Styczeń',
+  'Luty',
+  'Marzec',
+  'Kwiecień',
+  'Maj',
+  'Czerwiec',
+  'Lipiec',
+  'Sierpień',
+  'Wrzesień',
+  'Październik',
+  'Listopad',
+  'Grudzień',
 ]
 
-// Map events to December 2026 calendar days
-function getDayForMeeting(meeting: CalendarMeeting, index: number): number {
-  if (meeting.date_label === 'Dziś') return 16
-  if (meeting.date_label === 'Jutro') return 17
-  return 18 + index
+function parseMeetingDate(dateLabel: string, today: Date): { year: number; month: number; day: number } | null {
+  const label = dateLabel.trim()
+  if (label === 'Dziś') {
+    return { year: today.getFullYear(), month: today.getMonth(), day: today.getDate() }
+  }
+  if (label === 'Jutro') {
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+    return { year: tomorrow.getFullYear(), month: tomorrow.getMonth(), day: tomorrow.getDate() }
+  }
+  const dmy = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(label)
+  if (dmy) {
+    return {
+      year: Number(dmy[3]),
+      month: Number(dmy[2]) - 1,
+      day: Number(dmy[1]),
+    }
+  }
+  return null
 }
 
 export function CalendarView({ meetings, onToggleSuggestedTask }: CalendarViewProps) {
-  const [monthIdx, setMonthIdx] = useState(1)
-  const [selectedDay, setSelectedDay] = useState<number>(16)
+  const now = new Date()
+  const todayYear = now.getFullYear()
+  const todayMonth = now.getMonth()
+  const todayDay = now.getDate()
+
+  const [viewYear, setViewYear] = useState<number>(todayYear)
+  const [viewMonth, setViewMonth] = useState<number>(todayMonth)
+  const [selectedDay, setSelectedDay] = useState<number>(todayDay)
   const [selectedMeetingId, setSelectedMeetingId] = useState<string>(meetings[0]?.id ?? '')
 
-  const currentMonth = MONTHS[monthIdx]
+  const monthLabel = `${MONTH_NAMES[viewMonth]} ${viewYear}`
+  const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate()
+  // JS getDay(): 0=Sun..6=Sat -> convert to Monday-first offset 0..6
+  const startOffset = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7
+  const todayInView = viewYear === todayYear && viewMonth === todayMonth ? todayDay : -1
 
-  const totalSlots = Math.ceil((currentMonth.startOffset + currentMonth.days) / 7) * 7
+  const totalSlots = Math.ceil((startOffset + daysInMonth) / 7) * 7
   const cells = Array.from({ length: totalSlots }, (_, idx) => {
-    const dayNum = idx - currentMonth.startOffset + 1
-    return dayNum >= 1 && dayNum <= currentMonth.days ? dayNum : null
+    const dayNum = idx - startOffset + 1
+    return dayNum >= 1 && dayNum <= daysInMonth ? dayNum : null
   })
 
   const meetingsByDay = new Map<number, CalendarMeeting[]>()
-  if (monthIdx === 1) {
-    meetings.forEach((m, idx) => {
-      const day = getDayForMeeting(m, idx)
-      const list = meetingsByDay.get(day) ?? []
+  meetings.forEach((m) => {
+    const parsed = parseMeetingDate(m.date_label, now)
+    if (parsed && parsed.year === viewYear && parsed.month === viewMonth) {
+      const list = meetingsByDay.get(parsed.day) ?? []
       list.push(m)
-      meetingsByDay.set(day, list)
-    })
+      meetingsByDay.set(parsed.day, list)
+    }
+  })
+
+  const goToPrevMonth = () => {
+    if (viewMonth === 0) {
+      setViewYear((y) => y - 1)
+      setViewMonth(11)
+    } else {
+      setViewMonth((m) => m - 1)
+    }
+    setSelectedDay(1)
+  }
+
+  const goToNextMonth = () => {
+    if (viewMonth === 11) {
+      setViewYear((y) => y + 1)
+      setViewMonth(0)
+    } else {
+      setViewMonth((m) => m + 1)
+    }
+    setSelectedDay(1)
   }
 
   const dayMeetings = meetingsByDay.get(selectedDay) ?? []
@@ -64,11 +116,12 @@ export function CalendarView({ meetings, onToggleSuggestedTask }: CalendarViewPr
         {/* Calendar Header Bar */}
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200/80 px-5 py-3.5">
           <div className="flex items-center gap-3">
-            <h1 className="text-base font-semibold text-slate-900">{currentMonth.name}</h1>
+            <h1 className="text-base font-semibold text-slate-900">{monthLabel}</h1>
             <button
               onClick={() => {
-                setMonthIdx(1)
-                setSelectedDay(16)
+                setViewYear(todayYear)
+                setViewMonth(todayMonth)
+                setSelectedDay(todayDay)
               }}
               className="rounded-none border border-slate-200 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 hover:border-[#4285F4] hover:text-[#4285F4] transition-colors cursor-pointer"
             >
@@ -88,17 +141,15 @@ export function CalendarView({ meetings, onToggleSuggestedTask }: CalendarViewPr
             </a>
             <div className="flex items-center gap-1">
               <button
-                onClick={() => setMonthIdx((m) => Math.max(0, m - 1))}
-                disabled={monthIdx === 0}
-                className="flex h-8 w-8 items-center justify-center rounded-none border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                onClick={goToPrevMonth}
+                className="flex h-8 w-8 items-center justify-center rounded-none border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
                 title="Poprzedni miesiąc"
               >
                 <ChevronLeft className="h-4 w-4" />
               </button>
               <button
-                onClick={() => setMonthIdx((m) => Math.min(MONTHS.length - 1, m + 1))}
-                disabled={monthIdx === MONTHS.length - 1}
-                className="flex h-8 w-8 items-center justify-center rounded-none border border-slate-200 text-slate-600 hover:bg-slate-50 disabled:opacity-40 cursor-pointer"
+                onClick={goToNextMonth}
+                className="flex h-8 w-8 items-center justify-center rounded-none border border-slate-200 text-slate-600 hover:bg-slate-50 cursor-pointer"
                 title="Następny miesiąc"
               >
                 <ChevronRight className="h-4 w-4" />
@@ -122,7 +173,7 @@ export function CalendarView({ meetings, onToggleSuggestedTask }: CalendarViewPr
             if (!day) {
               return <div key={idx} className="min-h-[96px] bg-[#FAFBFD]" />
             }
-            const isToday = day === currentMonth.today
+            const isToday = day === todayInView
             const isSelected = day === selectedDay
             const events = meetingsByDay.get(day) ?? []
 
@@ -177,7 +228,7 @@ export function CalendarView({ meetings, onToggleSuggestedTask }: CalendarViewPr
         <section className="rounded-none border border-slate-200/80 bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.06)]">
           <div className="flex items-center justify-between border-b border-slate-100 pb-3">
             <h2 className="text-sm font-semibold text-slate-800">
-              Wydarzenia: {selectedDay} {currentMonth.name.toLowerCase()}
+              Wydarzenia: {selectedDay} {monthLabel.toLowerCase()}
             </h2>
             <span className="text-xs text-slate-400">{dayMeetings.length}</span>
           </div>

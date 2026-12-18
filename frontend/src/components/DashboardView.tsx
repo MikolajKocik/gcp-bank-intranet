@@ -37,15 +37,56 @@ interface DashboardViewProps {
   onNavigate: (section: NavSection) => void
 }
 
-const WEEK_DAYS = [
-  { label: 'Pn', num: 14, active: false },
-  { label: 'Wt', num: 15, active: false },
-  { label: 'Śr', num: 16, active: true },
-  { label: 'Cz', num: 17, active: false },
-  { label: 'Pt', num: 18, active: false },
-  { label: 'So', num: 19, active: false },
-  { label: 'Nd', num: 20, active: false },
+const WEEK_LABELS = ['Pn', 'Wt', 'Śr', 'Cz', 'Pt', 'So', 'Nd']
+
+const SHORT_MONTHS = ['Sty', 'Lut', 'Mar', 'Kwi', 'Maj', 'Cze', 'Lip', 'Sie', 'Wrz', 'Paź', 'Lis', 'Gru']
+
+const FULL_MONTHS = [
+  'Styczeń',
+  'Luty',
+  'Marzec',
+  'Kwiecień',
+  'Maj',
+  'Czerwiec',
+  'Lipiec',
+  'Sierpień',
+  'Wrzesień',
+  'Październik',
+  'Listopad',
+  'Grudzień',
 ]
+
+function buildCurrentWeek(today: Date) {
+  const mondayOffset = (today.getDay() + 6) % 7
+  const monday = new Date(today.getFullYear(), today.getMonth(), today.getDate() - mondayOffset)
+  return WEEK_LABELS.map((label, idx) => {
+    const d = new Date(monday.getFullYear(), monday.getMonth(), monday.getDate() + idx)
+    return {
+      label,
+      num: d.getDate(),
+      active:
+        d.getFullYear() === today.getFullYear() &&
+        d.getMonth() === today.getMonth() &&
+        d.getDate() === today.getDate(),
+    }
+  })
+}
+
+function getMeetingBadgeDate(dateLabel: string, today: Date): { monthShort: string; day: number } {
+  const label = dateLabel.trim()
+  if (label === 'Dziś') {
+    return { monthShort: SHORT_MONTHS[today.getMonth()], day: today.getDate() }
+  }
+  if (label === 'Jutro') {
+    const tomorrow = new Date(today.getFullYear(), today.getMonth(), today.getDate() + 1)
+    return { monthShort: SHORT_MONTHS[tomorrow.getMonth()], day: tomorrow.getDate() }
+  }
+  const dmy = /^(\d{1,2})\.(\d{1,2})\.(\d{4})$/.exec(label)
+  if (dmy) {
+    return { monthShort: SHORT_MONTHS[Number(dmy[2]) - 1] ?? '', day: Number(dmy[1]) }
+  }
+  return { monthShort: SHORT_MONTHS[today.getMonth()], day: today.getDate() }
+}
 
 const BADGE_MAP: Record<PriorityLevel, { label: string; cls: string }> = {
   urgent: { label: 'Pilne', cls: 'bg-[#FCE8E6] text-[#C5221F]' },
@@ -61,7 +102,14 @@ export function DashboardView({
   onNavigate,
 }: DashboardViewProps) {
   const [quickPrompt, setQuickPrompt] = useState('')
+  const now = new Date()
+  const weekDays = buildCurrentWeek(now)
+  const todayFormatted = now
+    .toLocaleDateString('pl-PL', { weekday: 'long', day: 'numeric', month: 'long' })
+    .replace(/^\w/, (c) => c.toUpperCase())
+  const currentMonthTitle = `${FULL_MONTHS[now.getMonth()]} ${now.getFullYear()}`
   const nextMeeting = meetings[0]
+  const nextMeetingBadge = nextMeeting ? getMeetingBadgeDate(nextMeeting.date_label, now) : null
   const initials = summary.employee_name
     .split(' ')
     .map((p) => p[0])
@@ -294,9 +342,11 @@ export function DashboardView({
               <div className="px-4 pb-5">
                 <div className="-mt-7 mb-3 inline-flex flex-col items-center overflow-hidden rounded-none border border-slate-200 bg-white shadow-xs w-12">
                   <span className="w-full bg-[#EA4335] py-0.5 text-center text-[10px] font-bold uppercase text-white">
-                    Gru
+                    {nextMeetingBadge?.monthShort}
                   </span>
-                  <span className="py-1 text-sm font-bold text-slate-800">16</span>
+                  <span className="py-1 text-sm font-bold text-slate-800">
+                    {nextMeetingBadge?.day}
+                  </span>
                 </div>
 
                 <h3 className="text-sm font-semibold text-slate-800">{nextMeeting.title}</h3>
@@ -349,7 +399,7 @@ export function DashboardView({
               </div>
             </div>
             <div className="mt-4 pt-3 border-t border-white/20 flex items-center justify-between text-xs text-blue-50">
-              <span>Środa, 16 grudnia</span>
+              <span>{todayFormatted}</span>
               <span className="font-medium text-white">Centrala · Warszawa</span>
             </div>
           </section>
@@ -397,7 +447,7 @@ export function DashboardView({
           {/* Mini Calendar & Meetings Card */}
           <section className="rounded-none bg-white p-5 shadow-[0_1px_3px_rgba(15,23,42,0.06)] border border-slate-200/80">
             <div className="mb-3 flex items-center justify-between">
-              <h2 className="text-sm font-semibold text-slate-800">Grudzień 2026</h2>
+              <h2 className="text-sm font-semibold text-slate-800">{currentMonthTitle}</h2>
               <button
                 onClick={() => onNavigate('calendar')}
                 className="text-[11px] font-medium text-[#4285F4] hover:underline cursor-pointer"
@@ -407,7 +457,7 @@ export function DashboardView({
             </div>
 
             <div className="grid grid-cols-7 gap-1 text-center pb-4 border-b border-slate-100">
-              {WEEK_DAYS.map((d) => (
+              {weekDays.map((d) => (
                 <div
                   key={d.label}
                   className={`flex flex-col items-center rounded-none py-1.5 ${
