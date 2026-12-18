@@ -7,7 +7,7 @@ WORKDIR /app
 ENV UV_COMPILE_BYTECODE=1 \
     UV_LINK_MODE=copy \
     UV_PYTHON_DOWNLOADS=never \
-    UV_PYTHON=python3.13
+    UV_PYTHON_PREFERENCE=only-system
 
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
@@ -23,7 +23,7 @@ RUN apt-get update \
     && apt-get clean \
     && rm -rf /var/lib/apt/lists/* \
     && python -m pip uninstall -y --no-cache-dir pip setuptools wheel \
-    && rm -rf /usr/local/lib/python3.13/ensurepip /root/.cache \
+    && rm -rf /usr/local/lib/python3.*/ensurepip /root/.cache \
     && groupadd --system app \
     && useradd --system --gid app --home-dir /app --no-create-home app
 
