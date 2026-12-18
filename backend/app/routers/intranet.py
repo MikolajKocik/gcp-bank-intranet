@@ -2,7 +2,11 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
-from app.core.dependencies import get_calendar_service, get_document_service
+from app.core.dependencies import (
+    get_calendar_service,
+    get_document_service,
+    get_drive_service,
+)
 from app.models.schemas import (
     CalendarMeeting,
     DashboardSummary,
@@ -14,6 +18,7 @@ from app.models.schemas import (
 )
 from app.services.calendar_service import CalendarService
 from app.services.doc_processor import DocumentService
+from app.services.drive_service import DriveService
 
 router = APIRouter(prefix="/api/v1", tags=["intranet"])
 
@@ -54,12 +59,22 @@ def list_gmail_messages() -> list[EmailItem]:
 
 
 @router.get("/drive/documents", response_model=list[DriveDocument])
-def list_drive_documents() -> list[DriveDocument]:
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Google Drive API integration is not implemented yet.",
-    )
-
+def list_drive_documents(
+    drive_service: Annotated[DriveService, Depends(get_drive_service)],
+    q: str | None = None,
+) -> list[DriveDocument]:
+    try:
+        return drive_service.list_documents(query=q)
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
 
 @router.get("/calendar/events", response_model=list[CalendarMeeting])
 def list_calendar_events(

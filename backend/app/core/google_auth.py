@@ -10,7 +10,10 @@ from google_auth_oauthlib.flow import Flow
 
 from app.core.config import Settings
 
-GOOGLE_SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
+GOOGLE_SCOPES = [
+    "https://www.googleapis.com/auth/calendar.readonly",
+    "https://www.googleapis.com/auth/drive.readonly",
+]
 
 # In-memory map of OAuth `state` -> PKCE `code_verifier` for active login flows.
 _PENDING_VERIFIERS: dict[str, str] = {}

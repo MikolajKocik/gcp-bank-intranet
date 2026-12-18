@@ -11,6 +11,7 @@ from google import genai
 from app.core.config import get_settings
 from app.services.calendar_service import CalendarService
 from app.services.doc_processor import DocumentService
+from app.services.drive_service import DriveService
 from app.services.gemini_service import GeminiService
 
 
@@ -45,3 +46,6 @@ def get_document_service(
 def get_calendar_service() -> CalendarService:
     return CalendarService(settings=get_settings())
 
+
+def get_drive_service() -> DriveService:
+    return DriveService(settings=get_settings())
