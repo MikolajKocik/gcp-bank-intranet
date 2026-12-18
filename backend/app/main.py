@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.routers.auth import router as auth_router
 from app.routers.intranet import router as intranet_router
 
 app = FastAPI(
@@ -17,7 +18,7 @@ app.add_middleware(
 )
 
 app.include_router(intranet_router)
-
+app.include_router(auth_router)
 
 @app.get("/health")
 def health_check() -> dict[str, str]:
