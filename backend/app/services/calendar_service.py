@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime, timedelta
 from typing import Any
 
@@ -10,6 +11,8 @@ from googleapiclient.discovery import build
 from app.core.config import Settings
 from app.core.google_auth import load_credentials
 from app.models.schemas import CalendarMeeting
+
+logger = logging.getLogger(__name__)
 
 
 class CalendarService:
@@ -27,8 +30,10 @@ class CalendarService:
             .list(
                 calendarId="primary",
                 timeMin=datetime.now(UTC).isoformat(),
+                timeMax=(datetime.now(UTC) + timedelta(days=30)).isoformat(),
                 maxResults=max_results,
                 singleEvents=True,
+                eventTypes=["default"],
                 orderBy="startTime",
             )
             .execute()
