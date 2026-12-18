@@ -1,20 +1,40 @@
-import csv
-import io
+from typing import Annotated
 
-from fastapi import APIRouter, File, HTTPException, UploadFile, status
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile, status
 
+from app.core.dependencies import get_calendar_service, get_document_service
 from app.models.schemas import (
     CalendarMeeting,
     DashboardSummary,
     DriveDocument,
     EmailItem,
-    KeyMetric,
     ProcessedDocumentResult,
     RagMessage,
     RagQueryRequest,
 )
+from app.services.calendar_service import CalendarService
+from app.services.doc_processor import DocumentService
 
 router = APIRouter(prefix="/api/v1", tags=["intranet"])
+
+MAX_UPLOAD_BYTES = 10 * 1024 * 1024  # 10 MB
+UPLOAD_CHUNK_SIZE = 1024 * 1024  # 1 MB
+
+
+async def _read_upload_limited(file: UploadFile, max_bytes: int = MAX_UPLOAD_BYTES) -> bytes:
+    chunks: list[bytes] = []
+    total = 0
+
+    while chunk := await file.read(UPLOAD_CHUNK_SIZE):
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_CONTENT_TOO_LARGE,
+                detail=f"Uploaded file exceeds maximum allowed size of {max_bytes // (1024 * 1024)} MB.",
+            )
+        chunks.append(chunk)
+
+    return b"".join(chunks)
 
 
 @router.get("/dashboard", response_model=DashboardSummary)
@@ -42,18 +62,25 @@ def list_drive_documents() -> list[DriveDocument]:
 
 
 @router.get("/calendar/events", response_model=list[CalendarMeeting])
-def list_calendar_events() -> list[CalendarMeeting]:
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Google Calendar API integration is not implemented yet.",
-    )
+def list_calendar_events(
+    calendar_service: Annotated[CalendarService, Depends(get_calendar_service)],
+) -> list[CalendarMeeting]:
+    try:
+        return calendar_service.list_upcoming_events()
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+        ) from exc
 
 
 @router.post("/documents/process", response_model=ProcessedDocumentResult)
-async def process_document(file: UploadFile = File(...)) -> ProcessedDocumentResult:
+async def process_document(
+    file: Annotated[UploadFile, File(...)],
+    doc_service: Annotated[DocumentService, Depends(get_document_service)],
+) -> ProcessedDocumentResult:
     filename = file.filename or ""
-    ext = filename.rsplit(".", 1)[-1].upper() if "." in filename else ""
-    raw = await file.read()
+    raw = await _read_upload_limited(file)
 
     if not raw:
         raise HTTPException(
@@ -61,48 +88,18 @@ async def process_document(file: UploadFile = File(...)) -> ProcessedDocumentRes
             detail="Uploaded file is empty.",
         )
 
-    if ext != "CSV":
+    try:
+        return doc_service.process_document(filename, raw)
+    except NotImplementedError as exc:
         raise HTTPException(
             status_code=status.HTTP_501_NOT_IMPLEMENTED,
-            detail=f"Processing for .{ext.lower() or 'unknown'} files is not implemented yet.",
-        )
-
-    try:
-        text = raw.decode("utf-8-sig", errors="replace")
-        rows = list(csv.DictReader(io.StringIO(text)))
-    except csv.Error as exc:
-        raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST,
-            detail=f"Invalid CSV file: {exc}",
+            detail=str(exc),
         ) from exc
-
-    if not rows:
+    except ValueError as exc:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
-            detail="CSV file contains no data rows.",
-        )
-
-    columns = [col for col in rows[0].keys() if col is not None]
-    cleaned = [row for row in rows if any(str(v or "").strip() for v in row.values())]
-    preview = [{col: str(row.get(col) or "") for col in columns} for row in cleaned[:50]]
-
-    return ProcessedDocumentResult(
-        filename=filename,
-        file_type="CSV",
-        rows_total=len(rows),
-        rows_cleaned=len(cleaned),
-        anomalies_found=0,
-        gemini_summary="",
-        key_metrics=[
-            KeyMetric(label="Wiersze ogółem", value=str(len(rows))),
-            KeyMetric(label="Po czyszczeniu", value=str(len(cleaned))),
-            KeyMetric(label="Kolumny", value=str(len(columns))),
-            KeyMetric(label="Format", value="CSV"),
-        ],
-        anomalies=[],
-        columns=columns,
-        preview_rows=preview,
-    )
+            detail=str(exc),
+        ) from exc
 
 
 @router.post("/knowledge/query", response_model=RagMessage)
