@@ -6,6 +6,7 @@ from app.core.dependencies import (
     get_calendar_service,
     get_document_service,
     get_drive_service,
+    get_gmail_service,
 )
 from app.models.schemas import (
     CalendarMeeting,
@@ -19,6 +20,7 @@ from app.models.schemas import (
 from app.services.calendar_service import CalendarService
 from app.services.doc_processor import DocumentService
 from app.services.drive_service import DriveService
+from app.services.gmail_service import GmailService
 
 router = APIRouter(prefix="/api/v1", tags=["intranet"])
 
@@ -51,11 +53,23 @@ def get_dashboard() -> DashboardSummary:
 
 
 @router.get("/gmail/messages", response_model=list[EmailItem])
-def list_gmail_messages() -> list[EmailItem]:
-    raise HTTPException(
-        status_code=status.HTTP_501_NOT_IMPLEMENTED,
-        detail="Gmail API integration is not implemented yet.",
-    )
+def list_gmail_messages(
+    gmail_service: Annotated[GmailService, Depends(get_gmail_service)],
+    q: str | None = None
+) -> list[EmailItem]:
+    try:
+        return gmail_service.list_mail_messages(query=q, max_results=10)
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
+    
 
 
 @router.get("/drive/documents", response_model=list[DriveDocument])
@@ -76,6 +90,7 @@ def list_drive_documents(
             detail=str(exc),
         ) from exc
 
+
 @router.get("/calendar/events", response_model=list[CalendarMeeting])
 def list_calendar_events(
     calendar_service: Annotated[CalendarService, Depends(get_calendar_service)],
@@ -85,6 +100,11 @@ def list_calendar_events(
     except PermissionError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
             detail=str(exc),
         ) from exc
 

@@ -13,6 +13,7 @@ from app.services.calendar_service import CalendarService
 from app.services.doc_processor import DocumentService
 from app.services.drive_service import DriveService
 from app.services.gemini_service import GeminiService
+from app.services.gmail_service import GmailService
 
 
 @lru_cache
@@ -49,3 +50,7 @@ def get_calendar_service() -> CalendarService:
 
 def get_drive_service() -> DriveService:
     return DriveService(settings=get_settings())
+
+
+def get_gmail_service() -> GmailService:
+    return GmailService(settings=get_settings())
