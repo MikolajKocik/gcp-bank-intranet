@@ -18,6 +18,11 @@ logger = logging.getLogger(__name__)
 class CalendarService:
     def __init__(self, settings: Settings) -> None:
         self._settings = settings
+        
+    
+    def __str__(self) -> str:
+        return "Google Calendar service, gets a events from the calendar"
+
 
     def list_upcoming_events(self, max_results: int = 10) -> list[CalendarMeeting]:
         creds = load_credentials(self._settings)
