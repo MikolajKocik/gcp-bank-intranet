@@ -55,10 +55,31 @@ def get_dashboard() -> DashboardSummary:
 @router.get("/gmail/messages", response_model=list[EmailItem])
 def list_gmail_messages(
     gmail_service: Annotated[GmailService, Depends(get_gmail_service)],
-    q: str | None = None
+    q: str | None = None,
 ) -> list[EmailItem]:
     try:
         return gmail_service.list_mail_messages(query=q, max_results=10)
+    except PermissionError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail=str(exc),
+        ) from exc
+    except RuntimeError as exc:
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post("/gmail/messages/{message_id}/analyze", response_model=EmailItem)
+def analyze_gmail_message(
+    message_id: str,
+    gmail_service: Annotated[GmailService, Depends(get_gmail_service)],
+    *,
+    force: bool = False,
+) -> EmailItem:
+    try:
+        return gmail_service.analyze_message(message_id=message_id, force=force)
     except PermissionError as exc:
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,

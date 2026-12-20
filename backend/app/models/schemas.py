@@ -53,6 +53,14 @@ class EmailItem(BaseModel):
     extracted_tasks: list[EmailTask]
 
 
+class EmailAnalysis(BaseModel):
+    priority: PriorityLevel
+    category: str
+    ai_summary: str
+    requires_action: bool
+    tasks: list[str] = Field(default_factory=list)
+
+
 class DriveDocument(BaseModel):
     id: str
     name: str

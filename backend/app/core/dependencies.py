@@ -52,5 +52,7 @@ def get_drive_service() -> DriveService:
     return DriveService(settings=get_settings())
 
 
-def get_gmail_service() -> GmailService:
-    return GmailService(settings=get_settings())
+def get_gmail_service(
+    gemini_service: Annotated[GeminiService, Depends(get_gemini_service)],
+) -> GmailService:
+    return GmailService(settings=get_settings(), gemini_service=gemini_service)
