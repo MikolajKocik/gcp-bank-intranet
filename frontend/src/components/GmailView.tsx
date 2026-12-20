@@ -1,11 +1,13 @@
-import { CheckSquare, ExternalLink, RefreshCw, Square } from 'lucide-react'
-import { useState } from 'react'
+import { CheckSquare, ExternalLink, FileText, Loader2, RefreshCw, Square } from 'lucide-react'
+import { useEffect, useState } from 'react'
 import type { EmailItem, PriorityLevel } from '../types'
 
 interface GmailViewProps {
   emails: EmailItem[]
   searchQuery: string
   onToggleTask: (emailId: string, taskId: string) => void
+  onRefresh: () => Promise<void>
+  onAnalyzeEmail: (emailId: string, force?: boolean) => Promise<void>
 }
 
 const PRIORITY_META: Record<PriorityLevel, { label: string; dot: string; text: string }> = {
@@ -14,10 +16,40 @@ const PRIORITY_META: Record<PriorityLevel, { label: string; dot: string; text: s
   info: { label: 'Informacyjne', dot: 'bg-[#34A853]', text: 'text-[#188038]' },
 }
 
-export function GmailView({ emails, searchQuery, onToggleTask }: GmailViewProps) {
-  const [filter, setFilter] = useState<'all' | PriorityLevel>('all')
-  const [selectedId, setSelectedId] = useState<string>(emails[0]?.id ?? '')
+const VALID_FILTERS = ['all', 'urgent', 'attention', 'info'] as const
+type MailFilter = (typeof VALID_FILTERS)[number]
+
+function readInitialFilter(): MailFilter {
+  const saved = window.sessionStorage.getItem('intranet.gmail.filter')
+  if (saved && (VALID_FILTERS as readonly string[]).includes(saved)) {
+    return saved as MailFilter
+  }
+  return 'all'
+}
+
+export function GmailView({
+  emails,
+  searchQuery,
+  onToggleTask,
+  onRefresh,
+  onAnalyzeEmail,
+}: GmailViewProps) {
+  const [filter, setFilter] = useState<MailFilter>(readInitialFilter)
+  const [selectedId, setSelectedId] = useState<string>(
+    () => window.sessionStorage.getItem('intranet.gmail.selectedId') ?? emails[0]?.id ?? '',
+  )
   const [refreshing, setRefreshing] = useState(false)
+  const [analyzingId, setAnalyzingId] = useState<string | null>(null)
+
+  useEffect(() => {
+    window.sessionStorage.setItem('intranet.gmail.filter', filter)
+  }, [filter])
+
+  useEffect(() => {
+    if (selectedId) {
+      window.sessionStorage.setItem('intranet.gmail.selectedId', selectedId)
+    }
+  }, [selectedId])
 
   const filtered = emails.filter((e) => {
     const matchesFilter = filter === 'all' || e.priority === filter
@@ -31,10 +63,24 @@ export function GmailView({ emails, searchQuery, onToggleTask }: GmailViewProps)
   })
 
   const selected = filtered.find((e) => e.id === selectedId) ?? filtered[0] ?? null
+  const isAnalyzingSelected = selected !== null && analyzingId === selected.id
 
-  const handleRefresh = () => {
+  const handleRefresh = async () => {
     setRefreshing(true)
-    setTimeout(() => setRefreshing(false), 500)
+    try {
+      await onRefresh()
+    } finally {
+      setRefreshing(false)
+    }
+  }
+
+  const handleAnalyze = async (emailId: string, force = false) => {
+    setAnalyzingId(emailId)
+    try {
+      await onAnalyzeEmail(emailId, force)
+    } finally {
+      setAnalyzingId(null)
+    }
   }
 
   return (
@@ -66,8 +112,9 @@ export function GmailView({ emails, searchQuery, onToggleTask }: GmailViewProps)
 
         <div className="flex items-center gap-2">
           <button
-            onClick={handleRefresh}
-            className="inline-flex items-center gap-1.5 rounded-none px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 transition-colors cursor-pointer"
+            onClick={() => void handleRefresh()}
+            disabled={refreshing}
+            className="inline-flex items-center gap-1.5 rounded-none px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-100 disabled:opacity-60 transition-colors cursor-pointer"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin' : ''}`} />
             Odśwież
@@ -149,12 +196,51 @@ export function GmailView({ emails, searchQuery, onToggleTask }: GmailViewProps)
                 </p>
               </div>
 
-              {/* Clean editorial summary note */}
+              {/* Clean editorial summary note with on-demand trigger */}
               <div className="rounded-none border border-slate-200/80 border-l-3 border-l-[#4285F4] bg-white p-4">
-                <p className="text-xs font-semibold text-slate-700">Kluczowe ustalenia</p>
-                <p className="mt-1.5 text-sm leading-relaxed text-slate-600">
-                  {selected.ai_summary}
-                </p>
+                <div className="flex items-center justify-between gap-3">
+                  <p className="text-xs font-semibold text-slate-700">Kluczowe ustalenia</p>
+                  {selected.ai_summary && (
+                    <button
+                      type="button"
+                      onClick={() => void handleAnalyze(selected.id, true)}
+                      disabled={isAnalyzingSelected}
+                      className="inline-flex items-center gap-1.5 rounded-none border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:border-[#4285F4] hover:text-[#1A73E8] disabled:opacity-60 transition-colors cursor-pointer"
+                    >
+                      {isAnalyzingSelected ? (
+                        <Loader2 className="h-3 w-3 animate-spin" />
+                      ) : (
+                        <RefreshCw className="h-3 w-3" />
+                      )}
+                      Przelicz ponownie
+                    </button>
+                  )}
+                </div>
+
+                {selected.ai_summary ? (
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600">
+                    {selected.ai_summary}
+                  </p>
+                ) : (
+                  <div className="mt-2.5 flex flex-wrap items-center justify-between gap-3">
+                    <p className="text-xs text-slate-500">
+                      Ta wiadomość nie została jeszcze podsumowana.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => void handleAnalyze(selected.id, false)}
+                      disabled={isAnalyzingSelected}
+                      className="inline-flex items-center gap-1.5 rounded-none bg-[#4285F4] hover:bg-[#1967D2] px-3 py-1.5 text-xs font-semibold text-white disabled:opacity-60 transition-colors cursor-pointer"
+                    >
+                      {isAnalyzingSelected ? (
+                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      ) : (
+                        <FileText className="h-3.5 w-3.5" />
+                      )}
+                      Przygotuj podsumowanie
+                    </button>
+                  </div>
+                )}
               </div>
 
               {/* Action items */}

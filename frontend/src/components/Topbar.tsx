@@ -1,5 +1,5 @@
 import { Bell, ChevronDown, Grip, Mail, Search } from 'lucide-react'
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import type { NavSection } from '../types'
 import { CalendarIcon, DocsIcon, DriveIcon, GmailIcon, SheetsIcon } from './GoogleIcons'
 
@@ -27,6 +27,27 @@ export function Topbar({
   onNavigate,
 }: TopbarProps) {
   const [appsOpen, setAppsOpen] = useState(false)
+  const appsMenuRef = useRef<HTMLDivElement | null>(null)
+
+  useEffect(() => {
+    if (!appsOpen) return
+    const handlePointerDown = (event: MouseEvent) => {
+      if (appsMenuRef.current && !appsMenuRef.current.contains(event.target as Node)) {
+        setAppsOpen(false)
+      }
+    }
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') {
+        setAppsOpen(false)
+      }
+    }
+    document.addEventListener('mousedown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [appsOpen])
   const initials = employeeName
     .split(' ')
     .map((p) => p[0])
@@ -68,40 +89,42 @@ export function Topbar({
           )}
         </button>
 
-        <button
-          type="button"
-          onClick={() => setAppsOpen((v) => !v)}
-          title="Aplikacje Google"
-          className="flex h-9 w-9 items-center justify-center rounded-none text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer"
-        >
-          <Grip className="h-[17px] w-[17px]" strokeWidth={1.75} />
-        </button>
+        <div ref={appsMenuRef} className="relative">
+          <button
+            type="button"
+            onClick={() => setAppsOpen((v) => !v)}
+            title="Aplikacje Google"
+            className="flex h-9 w-9 items-center justify-center rounded-none text-slate-500 hover:bg-slate-100 transition-colors cursor-pointer"
+          >
+            <Grip className="h-[17px] w-[17px]" strokeWidth={1.75} />
+          </button>
 
-        {appsOpen && (
-          <div className="absolute right-8 top-11 z-30 w-68 rounded-none border border-slate-200 bg-white p-3.5 shadow-md">
-            <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-              Google Workspace
-            </p>
-            <div className="grid grid-cols-3 gap-1.5">
-              {GOOGLE_LAUNCHER.map((app) => {
-                const Icon = app.icon
-                return (
-                  <a
-                    key={app.name}
-                    href={app.url}
-                    target="_blank"
-                    rel="noreferrer"
-                    onClick={() => setAppsOpen(false)}
-                    className="flex flex-col items-center rounded-none p-2 text-xs font-medium text-slate-700 hover:bg-[#F3F6FA]"
-                  >
-                    <Icon className="h-7 w-7 mb-1" />
-                    {app.name}
-                  </a>
-                )
-              })}
+          {appsOpen && (
+            <div className="absolute right-0 top-11 z-30 w-68 rounded-none border border-slate-200 bg-white p-3.5 shadow-md">
+              <p className="mb-2.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+                Google Workspace
+              </p>
+              <div className="grid grid-cols-3 gap-1.5">
+                {GOOGLE_LAUNCHER.map((app) => {
+                  const Icon = app.icon
+                  return (
+                    <a
+                      key={app.name}
+                      href={app.url}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={() => setAppsOpen(false)}
+                      className="flex flex-col items-center rounded-none p-2 text-xs font-medium text-slate-700 hover:bg-[#F3F6FA]"
+                    >
+                      <Icon className="h-7 w-7 mb-1" />
+                      {app.name}
+                    </a>
+                  )
+                })}
+              </div>
             </div>
-          </div>
-        )}
+          )}
+        </div>
 
         <div className="ml-2 flex items-center gap-2 pl-3 border-l border-slate-200/80">
           <span className="hidden sm:inline text-[13px] font-medium text-slate-700">

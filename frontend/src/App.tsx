@@ -1,5 +1,6 @@
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import {
+  analyzeEmailMessage,
   getCalendarMeetings,
   getDashboardSummary,
   getDriveDocuments,
@@ -27,14 +28,62 @@ import type {
   NavSection,
 } from './types'
 
+const VALID_SECTIONS: readonly NavSection[] = [
+  'dashboard',
+  'gmail',
+  'drive',
+  'calendar',
+  'documents',
+  'knowledge',
+]
+
+function isValidSection(value: string | null): value is NavSection {
+  return value !== null && (VALID_SECTIONS as readonly string[]).includes(value)
+}
+
+function readInitialSection(): NavSection {
+  const fromHash = window.location.hash.replace(/^#\/?/, '')
+  if (isValidSection(fromHash)) return fromHash
+  const fromStorage = window.sessionStorage.getItem('intranet.activeSection')
+  if (isValidSection(fromStorage)) return fromStorage
+  return 'dashboard'
+}
+
 export default function App() {
-  const [activeSection, setActiveSection] = useState<NavSection>('dashboard')
-  const [searchQuery, setSearchQuery] = useState('')
+  const [activeSection, setActiveSectionState] = useState<NavSection>(readInitialSection)
+  const [searchQuery, setSearchQueryState] = useState<string>(
+    () => window.sessionStorage.getItem('intranet.searchQuery') ?? '',
+  )
 
   const [dashboard, setDashboard] = useState<DashboardSummary>(MOCK_DASHBOARD)
   const [emails, setEmails] = useState<EmailItem[]>(MOCK_EMAILS)
   const [documents, setDocuments] = useState<DriveDocument[]>(MOCK_DRIVE_DOCS)
   const [meetings, setMeetings] = useState<CalendarMeeting[]>(MOCK_CALENDAR)
+
+  const setActiveSection = useCallback((section: NavSection) => {
+    setActiveSectionState(section)
+    window.sessionStorage.setItem('intranet.activeSection', section)
+    if (window.location.hash !== `#${section}`) {
+      window.history.replaceState(null, '', `#${section}`)
+    }
+  }, [])
+
+  const setSearchQuery = useCallback((query: string) => {
+    setSearchQueryState(query)
+    window.sessionStorage.setItem('intranet.searchQuery', query)
+  }, [])
+
+  useEffect(() => {
+    const syncFromHash = () => {
+      const fromHash = window.location.hash.replace(/^#\/?/, '')
+      if (isValidSection(fromHash)) {
+        setActiveSectionState(fromHash)
+        window.sessionStorage.setItem('intranet.activeSection', fromHash)
+      }
+    }
+    window.addEventListener('hashchange', syncFromHash)
+    return () => window.removeEventListener('hashchange', syncFromHash)
+  }, [])
 
   useEffect(() => {
     void (async () => {
@@ -49,6 +98,17 @@ export default function App() {
       setDocuments(docData)
       setMeetings(calData)
     })()
+  }, [])
+
+  const handleRefreshEmails = useCallback(async () => {
+    const freshEmails = await getEmails()
+    setEmails(freshEmails)
+  }, [])
+
+  const handleAnalyzeEmail = useCallback(async (emailId: string, force = false) => {
+    const updated = await analyzeEmailMessage(emailId, force)
+    if (!updated) return
+    setEmails((prev) => prev.map((email) => (email.id === emailId ? updated : email)))
   }, [])
 
   const handleToggleEmailTask = (emailId: string, taskId: string) => {
@@ -115,6 +175,8 @@ export default function App() {
               emails={emails}
               searchQuery={searchQuery}
               onToggleTask={handleToggleEmailTask}
+              onRefresh={handleRefreshEmails}
+              onAnalyzeEmail={handleAnalyzeEmail}
             />
           )}
           {activeSection === 'drive' && (

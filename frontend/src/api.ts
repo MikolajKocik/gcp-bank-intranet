@@ -37,6 +37,22 @@ export const getDashboardSummary = () =>
 
 export const getEmails = () => fetchJson<EmailItem[]>('/api/v1/gmail/messages', MOCK_EMAILS)
 
+export async function analyzeEmailMessage(
+  messageId: string,
+  force = false,
+): Promise<EmailItem | null> {
+  try {
+    const res = await fetch(
+      `/api/v1/gmail/messages/${encodeURIComponent(messageId)}/analyze?force=${force}`,
+      { method: 'POST' },
+    )
+    if (!res.ok) throw new Error(`HTTP ${res.status}`)
+    return (await res.json()) as EmailItem
+  } catch {
+    return null
+  }
+}
+
 export const getDriveDocuments = () =>
   fetchJson<DriveDocument[]>('/api/v1/drive/documents', MOCK_DRIVE_DOCS)
 
