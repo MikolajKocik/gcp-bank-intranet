@@ -18,7 +18,7 @@ class Prompts(StrEnum):
     """Typed registry of available prompt YAML files (no hardcoded filenames)."""
 
     SUMMARIZE_DOCUMENT = "summarize_prompt.yml"
-
+    GMAIL_TRIAGE = "gmail_triage_prompt.yml"
 
 class PromptTemplate(BaseModel):
     name: str = Field(min_length=1)
