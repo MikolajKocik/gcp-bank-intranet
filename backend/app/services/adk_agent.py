@@ -1,13 +1,14 @@
-"""Google ADK agents connected to the Bank Employee Intranet MCP server over HTTP."""
+"""Google ADK agents connected to the Bank Employee Intranet MCP server over HTTPS/HTTP."""
 
 from __future__ import annotations
 
-import asyncio
 import logging
 import os
+from urllib.parse import urlparse
 
 from google.adk.agents import LlmAgent, SequentialAgent
-from google.adk.runners import InMemoryRunner
+from google.adk.runners import Runner
+from google.adk.sessions import BaseSessionService, InMemorySessionService
 from google.adk.tools.mcp_tool import McpToolset, StreamableHTTPConnectionParams
 from google.genai import types
 
@@ -18,10 +19,9 @@ from app.utils.agent_utils import Prompts, load_prompt_from_yaml
 logger = logging.getLogger(__name__)
 
 APP_NAME = "meridian_bank_intranet"
-DEFAULT_MCP_URL = "http://127.0.0.1:8001/mcp"
-DEFAULT_PROMPT = (
-    "Sprawdź moje najbliższe spotkania w kalendarzu oraz najnowsze dokumenty na Google Drive "
-    "i przygotuj krótkie podsumowanie."
+DEFAULT_BRIEFING_PROMPT = (
+    "Sprawdź najbliższe spotkania w kalendarzu, najnowsze dokumenty na Google Drive "
+    "oraz pilne wiadomości w Gmailu i przygotuj zwięzły poranny briefing operacyjny."
 )
 
 # Explicit least-privilege tool allowlists for separation of duties.
@@ -38,8 +38,11 @@ ANALYST_AGENT_NAME = "intranet_analyst"
 EXECUTOR_AGENT_NAME = "draft_executor"
 
 
-def _configure_adk_env(settings: Settings) -> None:
-    """Propagate Pydantic Settings into environment variables read by Google ADK."""
+def configure_adk_env(settings: Settings) -> None:
+    """Propagate Pydantic Settings into environment variables read by Google ADK.
+
+    Intended to be invoked once during application startup (`lifespan`).
+    """
     if settings.use_vertex_ai and settings.gcp_project_id:
         os.environ.setdefault("GOOGLE_GENAI_USE_VERTEXAI", "TRUE")
         os.environ.setdefault("GOOGLE_CLOUD_PROJECT", settings.gcp_project_id)
@@ -49,22 +52,46 @@ def _configure_adk_env(settings: Settings) -> None:
         os.environ.setdefault("GEMINI_API_KEY", settings.gemini_api_key)
     else:
         raise RuntimeError(
-            "Gemini credentials are not configured. Set GEMINI_API_KEY or USE_VERTEX_AI in .env."
+            "Gemini credentials are not configured. Set GEMINI_API_KEY or USE_VERTEX_AI."
         )
+
+
+def _resolve_and_validate_mcp_url(settings: Settings, mcp_url: str | None) -> str:
+    """Resolve and validate the MCP server URL (fail-closed: HTTPS required outside local)."""
+    url = (mcp_url or settings.mcp_server_url or os.getenv("MCP_SERVER_URL", "")).strip()
+    if not url:
+        raise ValueError("MCP_SERVER_URL must be explicitly configured.")
+
+    parsed = urlparse(url)
+    if parsed.scheme not in {"https", "http"} or not parsed.netloc:
+        raise ValueError(f"Invalid MCP server URL: {url!r}")
+
+    if not settings.is_local and parsed.scheme != "https":
+        raise ValueError(
+            "Non-local environments require an HTTPS MCP server URL (TLS enforced)."
+        )
+
+    return url
 
 
 def _create_mcp_toolset(
     *,
+    settings: Settings,
     mcp_url: str | None = None,
     tool_filter: list[str],
     headers: dict[str, str] | None = None,
     timeout: float = 30.0,
 ) -> McpToolset:
-    """Create a fail-closed McpToolset bound to an explicit tool allowlist."""
+    """Create a fail-closed McpToolset bound to an explicit tool allowlist and auth headers."""
     if not tool_filter:
         raise ValueError("tool_filter must specify an explicit allowlist of MCP tools.")
 
-    url = mcp_url or os.getenv("MCP_SERVER_URL", DEFAULT_MCP_URL)
+    url = _resolve_and_validate_mcp_url(settings, mcp_url)
+    if not settings.is_local and not (headers and headers.get("Authorization")):
+        raise ValueError(
+            "Authorization header is required for MCP connections outside local environment."
+        )
+
     return McpToolset(
         connection_params=StreamableHTTPConnectionParams(
             url=url,
@@ -85,6 +112,7 @@ def build_intranet_agent(
     template = load_prompt_from_yaml(Prompts.ADK_INTRANET_AGENT)
     allowed_tools = READ_ONLY_TOOLS if tool_filter is None else tool_filter
     toolset = _create_mcp_toolset(
+        settings=settings,
         mcp_url=mcp_url,
         tool_filter=allowed_tools,
         headers=headers,
@@ -115,11 +143,13 @@ def build_briefing_pipeline(
     executor_prompt = load_prompt_from_yaml(Prompts.ADK_ACTION_EXECUTOR)
 
     read_only_toolset = _create_mcp_toolset(
+        settings=settings,
         mcp_url=mcp_url,
         tool_filter=READ_ONLY_TOOLS,
         headers=headers,
     )
     action_toolset = _create_mcp_toolset(
+        settings=settings,
         mcp_url=mcp_url,
         tool_filter=DRAFT_ACTION_TOOLS,
         headers=headers,
@@ -155,22 +185,36 @@ def build_briefing_pipeline(
 async def run_agent_workflow(
     prompt: str,
     *,
-    user_id: str = "employee_local",
+    user_id: str,
     mcp_url: str | None = None,
+    headers: dict[str, str] | None = None,
+    settings: Settings | None = None,
+    session_service: BaseSessionService | None = None,
 ) -> str:
     """Run a single turn of the read-only ADK agent and return the final text."""
     if not prompt.strip():
         raise ValueError("Prompt cannot be empty.")
+    if not user_id.strip():
+        raise ValueError("user_id must be a verified, non-empty caller identifier.")
 
-    settings = get_settings()
-    _configure_adk_env(settings)
+    active_settings = settings or get_settings()
+    configure_adk_env(active_settings)
     template = load_prompt_from_yaml(Prompts.ADK_INTRANET_AGENT)
 
-    agent = build_intranet_agent(settings=settings, mcp_url=mcp_url)
-    runner = InMemoryRunner(agent=agent, app_name=APP_NAME)
+    agent = build_intranet_agent(
+        settings=active_settings,
+        mcp_url=mcp_url,
+        headers=headers,
+    )
+    active_session_service = session_service or InMemorySessionService()
+    runner = Runner(
+        agent=agent,
+        app_name=APP_NAME,
+        session_service=active_session_service,
+    )
 
     try:
-        session = await runner.session_service.create_session(
+        session = await active_session_service.create_session(
             app_name=APP_NAME,
             user_id=user_id,
         )
@@ -201,27 +245,36 @@ async def run_agent_workflow(
 async def run_briefing_pipeline(
     prompt: str,
     *,
-    user_id: str = "employee_local",
+    user_id: str,
     mcp_url: str | None = None,
     headers: dict[str, str] | None = None,
+    settings: Settings | None = None,
+    session_service: BaseSessionService | None = None,
 ) -> BriefingPipelineResult:
     """Run the 2-stage SequentialAgent (read-only analyst -> draft executor)."""
     if not prompt.strip():
         raise ValueError("Prompt cannot be empty.")
+    if not user_id.strip():
+        raise ValueError("user_id must be a verified, non-empty caller identifier.")
 
-    settings = get_settings()
-    _configure_adk_env(settings)
+    active_settings = settings or get_settings()
+    configure_adk_env(active_settings)
     analyst_template = load_prompt_from_yaml(Prompts.ADK_ANALYST)
 
     pipeline = build_briefing_pipeline(
-        settings=settings,
+        settings=active_settings,
         mcp_url=mcp_url,
         headers=headers,
     )
-    runner = InMemoryRunner(agent=pipeline, app_name=APP_NAME)
+    active_session_service = session_service or InMemorySessionService()
+    runner = Runner(
+        agent=pipeline,
+        app_name=APP_NAME,
+        session_service=active_session_service,
+    )
 
     try:
-        session = await runner.session_service.create_session(
+        session = await active_session_service.create_session(
             app_name=APP_NAME,
             user_id=user_id,
         )
@@ -242,7 +295,12 @@ async def run_briefing_pipeline(
             for call in event.get_function_calls():
                 if call.name:
                     tools_called.append(call.name)
-                    logger.info("ADK pipeline agent=%s called tool=%s", event.author, call.name)
+                    logger.info(
+                        "ADK pipeline agent=%s called tool=%s caller=%s",
+                        event.author,
+                        call.name,
+                        user_id,
+                    )
 
             if event.is_final_response() and event.content and event.content.parts:
                 text = "\n".join(part.text for part in event.content.parts if part.text).strip()
@@ -260,15 +318,3 @@ async def run_briefing_pipeline(
         )
     finally:
         await runner.close()
-
-
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.INFO, format="%(levelname)s %(name)s: %(message)s")
-    user_prompt = input("Polecenie dla pipeline ADK (Enter = domyślne): ").strip() or DEFAULT_PROMPT
-    result = asyncio.run(run_briefing_pipeline(user_prompt))
-    print("\n--- Tools called ---")
-    print(result.tools_called)
-    print("\n--- 1. Analyst Briefing (read-only) ---")
-    print(result.briefing)
-    print("\n--- 2. Action Executor (draft-only) ---")
-    print(result.action_summary)

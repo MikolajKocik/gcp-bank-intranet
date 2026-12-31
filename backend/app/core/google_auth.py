@@ -1,7 +1,8 @@
-"""Google OAuth 2.0 helper utilities (with PKCE and CSRF state check)."""
+"""Google OAuth 2.0 helper utilities (with PKCE, CSRF state check, and Secret Manager support)."""
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 
@@ -73,17 +74,42 @@ def exchange_code_for_token(code: str, state: str, settings: Settings) -> None:
 
 
 def load_credentials(settings: Settings) -> Credentials | None:
-    token_path = Path(settings.google_token_path)
-    if not token_path.is_file():
-        return None
+    """Load Google OAuth credentials from Secret Manager JSON env or token file mount.
 
-    creds = Credentials.from_authorized_user_file(str(token_path), GOOGLE_SCOPES)
+    Handles read-only Cloud Run Secret Manager volume mounts gracefully on refresh.
+    """
+    creds: Credentials | None = None
+    token_path: Path | None = None
+
+    if settings.google_oauth_token_json.strip():
+        try:
+            token_info = json.loads(settings.google_oauth_token_json)
+        except json.JSONDecodeError:
+            logger.error("GOOGLE_OAUTH_TOKEN_JSON is not valid JSON.")
+            return None
+        if not isinstance(token_info, dict):
+            logger.error("GOOGLE_OAUTH_TOKEN_JSON must decode to a JSON object.")
+            return None
+        creds = Credentials.from_authorized_user_info(token_info, GOOGLE_SCOPES)
+    else:
+        token_path = Path(settings.google_token_path)
+        if not token_path.is_file():
+            return None
+        creds = Credentials.from_authorized_user_file(str(token_path), GOOGLE_SCOPES)
+
     if creds.expired and creds.refresh_token:
         try:
             creds.refresh(Request())
         except RefreshError:
             logger.warning("Stored Google OAuth token could not be refreshed; re-login required.")
             return None
-        token_path.write_text(creds.to_json(), encoding="utf-8")
+        if token_path is not None:
+            try:
+                token_path.write_text(creds.to_json(), encoding="utf-8")
+            except OSError:
+                # Secret Manager volume mounts on Cloud Run are read-only by design.
+                logger.info(
+                    "Refreshed Google OAuth token in memory (token mount is read-only)."
+                )
 
     return creds if creds.valid else None

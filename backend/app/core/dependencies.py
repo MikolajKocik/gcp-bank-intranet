@@ -14,6 +14,7 @@ from app.services.doc_processor import DocumentService
 from app.services.drive_service import DriveService
 from app.services.gemini_service import GeminiService
 from app.services.gmail_service import GmailService
+from app.services.idempotency import IdempotencyStore, SqliteIdempotencyStore
 
 
 @lru_cache
@@ -56,3 +57,9 @@ def get_gmail_service(
     gemini_service: Annotated[GeminiService, Depends(get_gemini_service)],
 ) -> GmailService:
     return GmailService(settings=get_settings(), gemini_service=gemini_service)
+
+
+@lru_cache
+def get_idempotency_store() -> IdempotencyStore:
+    settings = get_settings()
+    return SqliteIdempotencyStore(settings.idempotency_db_path)

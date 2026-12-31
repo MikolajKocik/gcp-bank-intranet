@@ -104,8 +104,12 @@ def test_create_draft_encodes_mime_and_returns_result() -> None:
 
 
 def test_build_intranet_agent_defaults_to_read_only_allowlist() -> None:
-    settings = Settings(gemini_model="gemini-2.5-flash")
-    agent = build_intranet_agent(settings=settings, mcp_url="http://127.0.0.1:8001/mcp")
+    settings = Settings(app_env="production", gemini_model="gemini-2.5-flash")
+    agent = build_intranet_agent(
+        settings=settings,
+        mcp_url="https://mcp.meridian.internal/mcp",
+        headers={"Authorization": "Bearer test-oidc-jwt"},
+    )
 
     assert isinstance(agent, LlmAgent)
     assert len(agent.tools) == 1
@@ -116,8 +120,12 @@ def test_build_intranet_agent_defaults_to_read_only_allowlist() -> None:
 
 
 def test_build_briefing_pipeline_enforces_separation_of_duties() -> None:
-    settings = Settings(gemini_model="gemini-2.5-flash")
-    pipeline = build_briefing_pipeline(settings=settings, mcp_url="http://127.0.0.1:8001/mcp")
+    settings = Settings(app_env="production", gemini_model="gemini-2.5-flash")
+    pipeline = build_briefing_pipeline(
+        settings=settings,
+        mcp_url="https://mcp.meridian.internal/mcp",
+        headers={"Authorization": "Bearer test-oidc-jwt"},
+    )
 
     assert isinstance(pipeline, SequentialAgent)
     assert len(pipeline.sub_agents) == 2
@@ -137,3 +145,21 @@ def test_build_briefing_pipeline_enforces_separation_of_duties() -> None:
     assert isinstance(executor_toolset, McpToolset)
     assert executor_toolset.tool_filter == DRAFT_ACTION_TOOLS
     assert set(analyst_toolset.tool_filter).isdisjoint(set(executor_toolset.tool_filter))
+
+
+def test_build_briefing_pipeline_rejects_insecure_http_and_missing_auth_in_production() -> None:
+    settings = Settings(app_env="production", gemini_model="gemini-2.5-flash")
+
+    with pytest.raises(ValueError, match="HTTPS"):
+        build_briefing_pipeline(
+            settings=settings,
+            mcp_url="http://127.0.0.1:8001/mcp",
+            headers={"Authorization": "Bearer test-oidc-jwt"},
+        )
+
+    with pytest.raises(ValueError, match="Authorization"):
+        build_briefing_pipeline(
+            settings=settings,
+            mcp_url="https://mcp.meridian.internal/mcp",
+            headers=None,
+        )

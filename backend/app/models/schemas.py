@@ -1,3 +1,4 @@
+from datetime import date, datetime
 from typing import Literal
 
 from pydantic import BaseModel, Field, field_validator
@@ -101,6 +102,37 @@ class GmailDraftResult(BaseModel):
 
 
 class BriefingPipelineResult(BaseModel):
+    briefing: str
+    action_summary: str
+    tools_called: list[str] = Field(default_factory=list)
+
+
+class DailyBriefingTaskRequest(BaseModel):
+    prompt: str | None = Field(default=None, min_length=1, max_length=4000)
+    run_date: date | None = None
+    idempotency_key: str | None = Field(
+        default=None,
+        min_length=1,
+        max_length=128,
+        pattern=r"^[A-Za-z0-9._:-]+$",
+    )
+
+    @field_validator("prompt")
+    @classmethod
+    def validate_prompt_not_blank(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Prompt cannot be empty or whitespace only.")
+        return cleaned
+
+
+class DailyBriefingTaskResponse(BaseModel):
+    status: Literal["completed", "already_processed"]
+    idempotency_key: str
+    executed_at: datetime
+    caller_email: str
     briefing: str
     action_summary: str
     tools_called: list[str] = Field(default_factory=list)
