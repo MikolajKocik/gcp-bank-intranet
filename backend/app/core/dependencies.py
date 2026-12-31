@@ -10,6 +10,7 @@ from google import genai
 
 from app.core.config import get_settings
 from app.services.calendar_service import CalendarService
+from app.services.crm_service import CrmService
 from app.services.doc_processor import DocumentService
 from app.services.drive_service import DriveService
 from app.services.gemini_service import GeminiService
@@ -63,3 +64,9 @@ def get_gmail_service(
 def get_idempotency_store() -> IdempotencyStore:
     settings = get_settings()
     return SqliteIdempotencyStore(settings.idempotency_db_path)
+
+
+@lru_cache
+def get_crm_service() -> CrmService:
+    settings = get_settings()
+    return CrmService(settings.crm_db_path)

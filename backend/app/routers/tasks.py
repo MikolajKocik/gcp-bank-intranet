@@ -48,26 +48,27 @@ def _resolve_idempotency_key(
     return f"daily-briefing:{target_date.isoformat()}"
 
 
-async def _build_mcp_auth_headers(
+async def build_target_mcp_auth_headers(
     *,
+    target_url: str,
     settings: Settings,
     incoming_authorization: str | None,
 ) -> dict[str, str]:
-    """Build Bearer auth headers for the MCP server (fail-closed in non-local environments).
+    """Build Bearer auth headers for a downstream MCP server (fail-closed outside local).
 
-    - When calling a co-hosted `/mcp` mount (same host as `oidc_audience`), reuses the
+    - When calling a co-hosted MCP mount (same host as `oidc_audience`), reuses the
       already-verified incoming OIDC Bearer token.
     - When calling a separate Cloud Run MCP service, mints a fresh OIDC ID token via
       Google Cloud ADC/Metadata server scoped to the target MCP service origin.
     """
-    mcp_url = settings.mcp_server_url.strip()
-    if not mcp_url:
+    cleaned_url = target_url.strip()
+    if not cleaned_url:
         raise HTTPException(
             status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-            detail="MCP_SERVER_URL is not configured.",
+            detail="Target MCP server URL is not configured.",
         )
 
-    parsed_mcp = urlparse(mcp_url)
+    parsed_mcp = urlparse(cleaned_url)
     parsed_aud = urlparse(settings.oidc_audience.strip())
 
     if parsed_mcp.netloc and parsed_aud.netloc and parsed_mcp.netloc == parsed_aud.netloc:
@@ -136,15 +137,27 @@ async def trigger_daily_briefing(
 
     prompt = request_data.prompt or DEFAULT_BRIEFING_PROMPT
     try:
-        mcp_headers = await _build_mcp_auth_headers(
+        mcp_headers = await build_target_mcp_auth_headers(
+            target_url=settings.mcp_server_url,
             settings=settings,
             incoming_authorization=authorization,
         )
+        crm_url = settings.crm_mcp_server_url.strip() or None
+        crm_headers: dict[str, str] | None = None
+        if crm_url:
+            crm_headers = await build_target_mcp_auth_headers(
+                target_url=crm_url,
+                settings=settings,
+                incoming_authorization=authorization,
+            )
+
         result = await run_briefing_pipeline(
             prompt,
             user_id=principal.email,
             mcp_url=settings.mcp_server_url,
             headers=mcp_headers,
+            crm_mcp_url=crm_url,
+            crm_headers=crm_headers,
             settings=settings,
         )
     except HTTPException:

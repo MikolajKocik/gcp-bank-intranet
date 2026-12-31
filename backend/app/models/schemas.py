@@ -138,6 +138,51 @@ class DailyBriefingTaskResponse(BaseModel):
     tools_called: list[str] = Field(default_factory=list)
 
 
+CrmCaseCategory = Literal["kyc_review", "credit_limit", "complaint", "compliance", "general"]
+
+
+class CrmClientProfile(BaseModel):
+    client_code: str
+    company_name: str
+    segment: str
+    relationship_manager: str
+    kyc_status: Literal["verified", "renewal_due", "under_review"]
+    credit_limit_pln: int
+    open_cases: list[str] = Field(default_factory=list)
+
+
+class BankingProcedure(BaseModel):
+    procedure_id: str
+    title: str
+    category: str
+    summary: str
+    escalation_contact: str
+    sla_hours: int
+
+
+class CrmCaseNoteRequest(BaseModel):
+    client_code: str = Field(..., pattern=r"^CORP-\d{4}$")
+    category: CrmCaseCategory
+    summary: str = Field(..., min_length=5, max_length=2000)
+
+    @field_validator("summary")
+    @classmethod
+    def validate_summary_not_blank(cls, value: str) -> str:
+        cleaned = value.strip()
+        if len(cleaned) < 5:
+            raise ValueError("Case note summary must contain at least 5 non-whitespace characters.")
+        return cleaned
+
+
+class CrmCaseNoteResult(BaseModel):
+    note_id: str
+    client_code: str
+    category: CrmCaseCategory
+    summary: str
+    created_at: datetime
+    status: Literal["recorded"] = "recorded"
+
+
 class DriveDocument(BaseModel):
     id: str
     name: str

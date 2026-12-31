@@ -28,10 +28,12 @@ class Settings(BaseSettings):
     google_oauth_token_json: str = ""
 
     mcp_server_url: str = ""
+    crm_mcp_server_url: str = ""
     mcp_allowed_hosts: str = ""
     oidc_audience: str = ""
     oidc_allowed_emails: str = ""
     idempotency_db_path: str = "/tmp/bank_intranet_idempotency.db"
+    crm_db_path: str = "/tmp/bank_intranet_crm.db"
     cors_allowed_origins: str = "http://localhost:5173,http://localhost:8080"
 
     model_config = SettingsConfigDict(env_file=_ROOT_ENV, extra="ignore")
@@ -71,6 +73,10 @@ class Settings(BaseSettings):
             parsed_mcp = urlparse(self.mcp_server_url)
             if parsed_mcp.netloc and parsed_mcp.netloc not in hosts:
                 hosts.append(parsed_mcp.netloc)
+        if self.crm_mcp_server_url:
+            parsed_crm = urlparse(self.crm_mcp_server_url)
+            if parsed_crm.netloc and parsed_crm.netloc not in hosts:
+                hosts.append(parsed_crm.netloc)
         return hosts
 
 

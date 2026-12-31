@@ -24,7 +24,7 @@ DEFAULT_BRIEFING_PROMPT = (
     "oraz pilne wiadomości w Gmailu i przygotuj zwięzły poranny briefing operacyjny."
 )
 
-# Explicit least-privilege tool allowlists for separation of duties.
+# Explicit least-privilege tool allowlists for separation of duties across MCP servers.
 READ_ONLY_TOOLS: list[str] = [
     "list_calendar_events",
     "list_documents_from_drive",
@@ -32,6 +32,13 @@ READ_ONLY_TOOLS: list[str] = [
 ]
 DRAFT_ACTION_TOOLS: list[str] = [
     "create_gmail_draft",
+]
+CRM_READ_ONLY_TOOLS: list[str] = [
+    "lookup_corporate_client",
+    "get_banking_procedure",
+]
+CRM_ACTION_TOOLS: list[str] = [
+    "create_crm_case_note",
 ]
 
 ANALYST_AGENT_NAME = "intranet_analyst"
@@ -133,27 +140,56 @@ def build_briefing_pipeline(
     settings: Settings,
     mcp_url: str | None = None,
     headers: dict[str, str] | None = None,
+    *,
+    crm_mcp_url: str | None = None,
+    crm_headers: dict[str, str] | None = None,
 ) -> SequentialAgent:
-    """Build a 2-stage SequentialAgent enforcing least privilege via separate McpToolsets.
+    """Build a 2-stage SequentialAgent enforcing least privilege across 1 or 2 MCP servers.
 
-    Stage 1 (intranet_analyst): read-only MCP tools -> writes `daily_briefing` to session state.
-    Stage 2 (draft_executor): create_gmail_draft only -> creates draft if recipient was requested.
+    Stage 1 (intranet_analyst): read-only MCP toolsets (Workspace + optional Bank CRM)
+        -> writes `daily_briefing` to session state.
+    Stage 2 (draft_executor): restricted action MCP toolsets (Gmail draft + optional CRM note)
+        -> performs only explicitly authorized human-in-the-loop actions.
     """
     analyst_prompt = load_prompt_from_yaml(Prompts.ADK_ANALYST)
     executor_prompt = load_prompt_from_yaml(Prompts.ADK_ACTION_EXECUTOR)
 
-    read_only_toolset = _create_mcp_toolset(
-        settings=settings,
-        mcp_url=mcp_url,
-        tool_filter=READ_ONLY_TOOLS,
-        headers=headers,
-    )
-    action_toolset = _create_mcp_toolset(
-        settings=settings,
-        mcp_url=mcp_url,
-        tool_filter=DRAFT_ACTION_TOOLS,
-        headers=headers,
-    )
+    analyst_toolsets: list[McpToolset] = [
+        _create_mcp_toolset(
+            settings=settings,
+            mcp_url=mcp_url,
+            tool_filter=READ_ONLY_TOOLS,
+            headers=headers,
+        )
+    ]
+    executor_toolsets: list[McpToolset] = [
+        _create_mcp_toolset(
+            settings=settings,
+            mcp_url=mcp_url,
+            tool_filter=DRAFT_ACTION_TOOLS,
+            headers=headers,
+        )
+    ]
+
+    resolved_crm_url = (crm_mcp_url or settings.crm_mcp_server_url or "").strip()
+    if resolved_crm_url:
+        effective_crm_headers = crm_headers if crm_headers is not None else headers
+        analyst_toolsets.append(
+            _create_mcp_toolset(
+                settings=settings,
+                mcp_url=resolved_crm_url,
+                tool_filter=CRM_READ_ONLY_TOOLS,
+                headers=effective_crm_headers,
+            )
+        )
+        executor_toolsets.append(
+            _create_mcp_toolset(
+                settings=settings,
+                mcp_url=resolved_crm_url,
+                tool_filter=CRM_ACTION_TOOLS,
+                headers=effective_crm_headers,
+            )
+        )
 
     analyst_agent = LlmAgent(
         name=ANALYST_AGENT_NAME,
@@ -162,7 +198,7 @@ def build_briefing_pipeline(
         generate_content_config=types.GenerateContentConfig(
             temperature=analyst_prompt.temperature,
         ),
-        tools=[read_only_toolset],
+        tools=analyst_toolsets,
         output_key="daily_briefing",
     )
 
@@ -173,7 +209,7 @@ def build_briefing_pipeline(
         generate_content_config=types.GenerateContentConfig(
             temperature=executor_prompt.temperature,
         ),
-        tools=[action_toolset],
+        tools=executor_toolsets,
     )
 
     return SequentialAgent(
@@ -248,10 +284,12 @@ async def run_briefing_pipeline(
     user_id: str,
     mcp_url: str | None = None,
     headers: dict[str, str] | None = None,
+    crm_mcp_url: str | None = None,
+    crm_headers: dict[str, str] | None = None,
     settings: Settings | None = None,
     session_service: BaseSessionService | None = None,
 ) -> BriefingPipelineResult:
-    """Run the 2-stage SequentialAgent (read-only analyst -> draft executor)."""
+    """Run the 2-stage SequentialAgent (read-only analyst -> restricted action executor)."""
     if not prompt.strip():
         raise ValueError("Prompt cannot be empty.")
     if not user_id.strip():
@@ -265,6 +303,8 @@ async def run_briefing_pipeline(
         settings=active_settings,
         mcp_url=mcp_url,
         headers=headers,
+        crm_mcp_url=crm_mcp_url,
+        crm_headers=crm_headers,
     )
     active_session_service = session_service or InMemorySessionService()
     runner = Runner(
