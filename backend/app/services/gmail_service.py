@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import base64
 import html
 import logging
+from email.message import EmailMessage
 from email.utils import parseaddr, parsedate_to_datetime
 from typing import Any
 
@@ -11,8 +13,14 @@ from googleapiclient.discovery import build
 from googleapiclient.errors import HttpError
 
 from app.core.config import Settings
-from app.core.google_auth import load_credentials
-from app.models.schemas import EmailAnalysis, EmailItem, EmailTask
+from app.core.google_auth import GMAIL_COMPOSE_SCOPE, load_credentials
+from app.models.schemas import (
+    EmailAnalysis,
+    EmailItem,
+    EmailTask,
+    GmailDraftRequest,
+    GmailDraftResult,
+)
 from app.services.gemini_service import GeminiService
 
 logger = logging.getLogger(__name__)
@@ -105,6 +113,48 @@ class GmailService:
 
         item = self._to_email_item(msg)
         return self._enrich_with_ai(item)
+
+    def create_draft(self, request: GmailDraftRequest) -> GmailDraftResult:
+        """Create a Gmail draft (human-in-the-loop: never sends automatically)."""
+        creds = load_credentials(self._settings)
+        if not creds:
+            raise PermissionError("Not authenticated. Visit /auth/login first.")
+
+        granted_scopes = set(creds.scopes or ())
+        if granted_scopes and GMAIL_COMPOSE_SCOPE not in granted_scopes:
+            raise PermissionError(
+                "Missing gmail.compose scope. Re-authenticate at /auth/login to enable drafts."
+            )
+
+        mime_message = EmailMessage()
+        mime_message["To"] = request.to
+        mime_message["Subject"] = request.subject
+        mime_message.set_content(request.body)
+
+        encoded_raw = base64.urlsafe_b64encode(mime_message.as_bytes()).decode("ascii")
+
+        try:
+            service = build("gmail", "v1", credentials=creds)
+            created = (
+                service.users()
+                .drafts()
+                .create(userId="me", body={"message": {"raw": encoded_raw}})
+                .execute()
+            )
+        except HttpError as exc:
+            logger.warning("Gmail draft creation failed: %s", exc)
+            raise RuntimeError(f"Gmail draft creation failed: {exc}") from exc
+
+        draft_id = str(created.get("id", ""))
+        message_id = str(created.get("message", {}).get("id", ""))
+        logger.info("Created Gmail draft id=%s", draft_id)
+
+        return GmailDraftResult(
+            draft_id=draft_id,
+            message_id=message_id,
+            to=request.to,
+            subject=request.subject,
+        )
 
 
     def _enrich_with_ai(self, item: EmailItem) -> EmailItem:

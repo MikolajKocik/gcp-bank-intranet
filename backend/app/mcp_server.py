@@ -7,6 +7,7 @@ from typing import Any
 
 from mcp.server import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
+from pydantic import ValidationError
 
 from app.core.dependencies import (
     get_calendar_service,
@@ -14,6 +15,7 @@ from app.core.dependencies import (
     get_gemini_service,
     get_gmail_service,
 )
+from app.models.schemas import GmailDraftRequest
 
 mcp = MCPServer("meridian-bank-intranet")
 
@@ -53,6 +55,18 @@ def list_gmail_inbox_messages(
     except (PermissionError, RuntimeError) as exc:
         raise ToolError(str(exc)) from exc
     return [msg.model_dump() for msg in messages]
+
+
+@mcp.tool()
+def create_gmail_draft(to: str, subject: str, body: str) -> dict[str, Any]:
+    """Create a Gmail draft email for employee review without sending it."""
+    try:
+        request = GmailDraftRequest(to=to, subject=subject, body=body)
+        gmail_service = get_gmail_service(get_gemini_service())
+        draft = gmail_service.create_draft(request)
+    except (ValidationError, PermissionError, RuntimeError) as exc:
+        raise ToolError(str(exc)) from exc
+    return draft.model_dump()
 
 
 mcp_transport = os.getenv("MCP_TRANSPORT", "stdio")

@@ -1,6 +1,6 @@
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 PriorityLevel = Literal["urgent", "attention", "info"]
 
@@ -59,6 +59,51 @@ class EmailAnalysis(BaseModel):
     ai_summary: str
     requires_action: bool
     tasks: list[str] = Field(default_factory=list)
+
+
+class GmailDraftRequest(BaseModel):
+    to: str = Field(..., min_length=3, max_length=254)
+    subject: str = Field(..., min_length=1, max_length=255)
+    body: str = Field(..., min_length=1, max_length=20_000)
+
+    @field_validator("to", "subject")
+    @classmethod
+    def reject_header_injection(cls, value: str) -> str:
+        cleaned = value.strip()
+        if not cleaned:
+            raise ValueError("Field cannot be empty or whitespace only.")
+        if "\r" in cleaned or "\n" in cleaned:
+            raise ValueError("Header fields must not contain newline characters.")
+        return cleaned
+
+    @field_validator("to")
+    @classmethod
+    def validate_recipient_email(cls, value: str) -> str:
+        local, sep, domain = value.partition("@")
+        if not sep or not local or "." not in domain or " " in value:
+            raise ValueError("Recipient must be a valid email address.")
+        return value
+
+    @field_validator("body")
+    @classmethod
+    def validate_body_not_blank(cls, value: str) -> str:
+        if not value.strip():
+            raise ValueError("Draft body cannot be empty or whitespace only.")
+        return value
+
+
+class GmailDraftResult(BaseModel):
+    draft_id: str
+    message_id: str
+    to: str
+    subject: str
+    status: Literal["draft_created"] = "draft_created"
+
+
+class BriefingPipelineResult(BaseModel):
+    briefing: str
+    action_summary: str
+    tools_called: list[str] = Field(default_factory=list)
 
 
 class DriveDocument(BaseModel):

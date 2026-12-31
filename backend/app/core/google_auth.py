@@ -2,18 +2,25 @@
 
 from __future__ import annotations
 
+import logging
 from pathlib import Path
 
+from google.auth.exceptions import RefreshError
 from google.auth.transport.requests import Request
 from google.oauth2.credentials import Credentials
 from google_auth_oauthlib.flow import Flow
 
 from app.core.config import Settings
 
+logger = logging.getLogger(__name__)
+
+GMAIL_COMPOSE_SCOPE = "https://www.googleapis.com/auth/gmail.compose"
+
 GOOGLE_SCOPES = [
     "https://www.googleapis.com/auth/calendar.readonly",
     "https://www.googleapis.com/auth/drive.readonly",
     "https://www.googleapis.com/auth/gmail.messages.readonly",
+    GMAIL_COMPOSE_SCOPE,
 ]
 
 # In-memory map of OAuth `state` -> PKCE `code_verifier` for active login flows.
@@ -72,7 +79,11 @@ def load_credentials(settings: Settings) -> Credentials | None:
 
     creds = Credentials.from_authorized_user_file(str(token_path), GOOGLE_SCOPES)
     if creds.expired and creds.refresh_token:
-        creds.refresh(Request())
+        try:
+            creds.refresh(Request())
+        except RefreshError:
+            logger.warning("Stored Google OAuth token could not be refreshed; re-login required.")
+            return None
         token_path.write_text(creds.to_json(), encoding="utf-8")
 
     return creds if creds.valid else None
