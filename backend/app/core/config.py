@@ -32,6 +32,8 @@ class Settings(BaseSettings):
     mcp_allowed_hosts: str = ""
     oidc_audience: str = ""
     oidc_allowed_emails: str = ""
+    pubsub_gmail_topic: str = ""
+    pubsub_expected_subscription: str = ""
     idempotency_db_path: str = "/tmp/bank_intranet_idempotency.db"
     crm_db_path: str = "/tmp/bank_intranet_crm.db"
     cors_allowed_origins: str = "http://localhost:5173,http://localhost:8080"

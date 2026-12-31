@@ -20,6 +20,7 @@ from app.mcp_server import mcp
 from app.routers.auth import router as auth_router
 from app.routers.intranet import router as intranet_router
 from app.routers.tasks import router as tasks_router
+from app.routers.webhooks import router as webhooks_router
 from app.services.adk_agent import configure_adk_env
 
 logger = logging.getLogger(__name__)
@@ -73,7 +74,7 @@ async def lifespan(fastapi_app: FastAPI) -> AsyncIterator[None]:
 
 app = FastAPI(
     title="Bank Employee Intranet API",
-    version="0.7.0",
+    version="0.8.0",
     lifespan=lifespan,
 )
 
@@ -88,6 +89,7 @@ app.add_middleware(
 app.include_router(intranet_router)
 app.include_router(auth_router)
 app.include_router(tasks_router)
+app.include_router(webhooks_router)
 
 # Mount both stateless Streamable HTTP MCP servers behind fail-closed OIDC JWT auth.
 app.router.routes.append(

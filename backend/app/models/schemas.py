@@ -1,7 +1,7 @@
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, ConfigDict, Field, field_validator
 
 PriorityLevel = Literal["urgent", "attention", "info"]
 
@@ -181,6 +181,50 @@ class CrmCaseNoteResult(BaseModel):
     summary: str
     created_at: datetime
     status: Literal["recorded"] = "recorded"
+
+
+class PubSubPushMessage(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    data: str = Field(..., min_length=1, max_length=65_536)
+    message_id: str = Field(..., alias="messageId", min_length=1, max_length=128)
+    publish_time: str | None = Field(default=None, alias="publishTime")
+    attributes: dict[str, str] = Field(default_factory=dict)
+
+
+class PubSubPushEnvelope(BaseModel):
+    message: PubSubPushMessage
+    subscription: str = Field(..., min_length=1, max_length=512)
+
+
+class GmailWatchPayload(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
+    email_address: str = Field(..., alias="emailAddress", min_length=3, max_length=254)
+    history_id: str = Field(..., alias="historyId", min_length=1, max_length=64)
+
+    @field_validator("history_id", mode="before")
+    @classmethod
+    def coerce_history_id_to_str(cls, value: object) -> str:
+        if isinstance(value, int) and not isinstance(value, bool):
+            return str(value)
+        if isinstance(value, str):
+            cleaned = value.strip()
+            if cleaned:
+                return cleaned
+        raise ValueError("historyId must be a non-empty string or integer.")
+
+
+class PubSubGmailWebhookResponse(BaseModel):
+    status: Literal["processed", "already_processed"]
+    message_id: str
+    history_id: str
+    email_address: str
+    caller_email: str
+    processed_at: datetime
+    briefing: str
+    action_summary: str
+    tools_called: list[str] = Field(default_factory=list)
 
 
 class DriveDocument(BaseModel):
