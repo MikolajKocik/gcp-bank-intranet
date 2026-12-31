@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 from typing import Any
 
 from mcp.server import MCPServer
@@ -54,5 +55,12 @@ def list_gmail_inbox_messages(
     return [msg.model_dump() for msg in messages]
 
 
+mcp_transport = os.getenv("MCP_TRANSPORT", "stdio")
+mcp_port = int(os.getenv("MCP_PORT", "8001"))
+
+
 if __name__ == "__main__":
-    mcp.run()
+    if mcp_transport == "streamable-http":
+        mcp.run(transport=mcp_transport, port=mcp_port)
+    else:
+        mcp.run()

@@ -11,9 +11,9 @@ from mcp.client.stdio import stdio_client
 
 ROOT = Path(__file__).resolve().parents[1]
 
-async def run_mcp_server():
+async def run_mcp_server() -> None:
     if not ROOT.is_dir():
-        raise FileNotFoundError("...")
+        raise FileNotFoundError("File directory does not exists")
 
     params = StdioServerParameters(
         command=sys.executable,
